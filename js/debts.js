@@ -81,34 +81,13 @@ function drawDates() {
   const list = [...dates].sort((a, b) => (a.date < b.date ? -1 : 1));
   fill($('dates'), list.length ? list.map(d => {
     const n = between(now(), d.date);
-    return el('button', { type: 'button', class: 'row date' + (n <= 3 ? ' soon' : ''), onclick: () => editDate(d.id) },
+    return el('button', { type: 'button', class: 'row date' + (n <= 3 && !d.income ? ' soon' : ''), onclick: () => editUpcoming(store, debts, d) },
       el('span', {}, el('b', {}, n === 0 ? 'Now' : String(Math.abs(n))),
         el('small', {}, n === 0 ? 'today' : (Math.abs(n) === 1 ? 'day' : 'days') + (n < 0 ? ' ago' : ''))),
-      el('span', {}, el('span', { class: 'name' }, d.name),
-        el('small', {}, (d.about ? 'Around ' : '') + say(d.date, { weekday: d.about ? undefined : 'short', month: 'short', day: 'numeric' }) + (d.note ? '. ' + d.note : ''))));
-  }) : el('p', { class: 'empty' }, 'No dates yet.'));
-}
-
-function editDate(id) {
-  const d = id && dates.find(x => x.id === id);
-  if (id && !d) return;
-  openForm({
-    title: d ? d.name : 'Add a date',
-    keep: { kind: 'date', id },
-    body: [
-      field('date-name', 'What is it', { value: d?.name, maxlength: 80 }),
-      field('date-day', 'Day', { type: 'date', value: d?.date || now() }),
-      field('date-note', 'Note', { value: d?.note, maxlength: 120 }),
-      el('div', { class: 'chips' }, el('label', { class: 'chip' }, el('input', { type: 'checkbox', id: 'date-about', checked: !!d?.about }), el('span', {}, 'Roughly around this day')))
-    ],
-    extra: d && [el('button', { type: 'button', onclick: () => removeItem('dates', d) }, 'Done, remove it')],
-    save: async () => {
-      const data = { name: $('date-name').value.trim(), date: $('date-day').value, note: $('date-note').value.trim(), about: $('date-about').checked };
-      if (!data.name) return 'Say what it is.';
-      if (!/^\d{4}-\d\d-\d\d$/.test(data.date)) return 'Pick a day.';
-      if (d) await store.merge('dates', d.id, data); else await store.set('dates', 'e' + Date.now(), data);
-    }
-  });
+      el('span', {}, el('span', { class: 'top' }, el('span', { class: 'name' }, d.name), isMoney(d) && el('b', {}, (d.income ? '+' : '−') + money(stillDue(d)))),
+        el('small', {}, [(d.about ? 'Around ' : '') + say(d.date, { weekday: d.about ? undefined : 'short', month: 'short', day: 'numeric' }),
+          d.repeat && REPEATS[d.repeat], d.note].filter(Boolean).join('. '))));
+  }) : el('p', { class: 'empty' }, 'Nothing coming up.'));
 }
 
 start((place, failed) => {
@@ -116,13 +95,13 @@ start((place, failed) => {
   const both = () => {
     if (!debts || !dates) return;
     wake();
-    putBack(k => k.kind === 'debt' ? editDebt(k.id, k.group) : k.kind === 'date' && editDate(k.id));
+    putBack(k => k.kind === 'debt' ? editDebt(k.id, k.group) : k.kind === 'due' && (!k.id || dates.some(d => d.id === k.id)) && editUpcoming(store, debts, dates.find(d => d.id === k.id)));
   };
   store.watch('debts', rows => { debts = rows; drawDebts(); both(); }, failed);
   store.watch('dates', rows => { dates = rows; drawDates(); both(); }, failed);
   $('add-mine').onclick = () => editDebt(null, 'mine');
   $('add-parents').onclick = () => editDebt(null, 'parents');
-  $('add-date').onclick = () => editDate();
+  $('add-date').onclick = () => editUpcoming(store, debts);
   // Left open overnight, "in 2 days" still has to turn into "in 1 day".
   let today = now();
   setInterval(() => { if (dates && today !== now()) { today = now(); drawDates(); } }, 30000);

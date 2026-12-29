@@ -22,9 +22,9 @@ function daysGraph(node, { today, first, shown, scoreOn, onPick, onPeek }) {
 }
 
 // Money by month: in on the left, out and debt payments stacked on the right.
-// When the right column is taller, more went out than came in.
-function moneyGraph(node, { months, sums, shown, current, onPick, onPeek }) {
-  const most = Math.max(...sums.map(s => Math.max(s.in, s.out + s.debt)));
+// When the right column is taller, more went out than came in. Outlines are still to come.
+function moneyGraph(node, { months, sums, plans, shown, onPick, onPeek }) {
+  const most = Math.max(...sums.map((s, i) => Math.max(s.in + plans[i].in, s.out + s.debt + plans[i].out + plans[i].debt)));
   const size = 10 ** Math.floor(Math.log10(most || 1000));
   const step = [.25, .5, 1, 2, 2.5, 5].map(n => n * size).find(n => most / n <= 3) || size;
   const top = Math.max(1, Math.ceil(most / step)) * step;
@@ -36,13 +36,14 @@ function moneyGraph(node, { months, sums, shown, current, onPick, onPeek }) {
       const line = el('span', {}, el('small', {}, short(n))); line.style.bottom = 100 * n / top + '%'; return line;
     })),
     el('div', { class: 'months' }, ...months.map((m, i) => {
-      const s = sums[i], name = say(m + '-01', { month: 'long', year: 'numeric' });
+      const s = sums[i], p = plans[i], name = say(m + '-01', { month: 'long', year: 'numeric' });
       return el('button', {
-        type: 'button', id: 'money-' + m, disabled: m > current, onclick: () => onPick(m),
+        type: 'button', id: 'money-' + m, onclick: () => onPick(m),
         onpointerenter: () => onPeek(m), onfocus: () => onPeek(m), onpointerleave: () => onPeek(null), onblur: () => onPeek(null),
         class: 'pair' + (m === shown ? ' shown' : ''), 'aria-pressed': String(m === shown),
-        'aria-label': `${name}, ${money(s.in)} in, ${money(s.out)} out, ${money(s.debt)} paid on debt`
-      }, el('span', {}, bar('in', s.in)), el('span', {}, bar('out', s.out), bar('debt', s.debt)), el('small', {}, say(m + '-01', { month: 'short' })));
+        'aria-label': `${name}, ${money(s.in)} in, ${money(s.out)} out, ${money(s.debt)} paid on debt` +
+          (p.in + p.out + p.debt ? `. Still to come: ${money(p.in)} in, ${money(p.out + p.debt)} out` : '')
+      }, el('span', {}, bar('in', s.in), bar('in plan', p.in)), el('span', {}, bar('out', s.out), bar('debt', s.debt), bar('out plan', p.out), bar('debt plan', p.debt)), el('small', {}, say(m + '-01', { month: 'short' })));
     })),
     !most && el('p', { class: 'nothing' }, 'Tap + to log money in, money out or a debt payment.'));
 }

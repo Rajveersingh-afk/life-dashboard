@@ -35,7 +35,7 @@ small, .hint, .under, footer { color: var(--quiet); font-size: 14px; }
 /* The border: one thin line, lit at two corners. The drawing is img/frame.svg. */
 .frame {
   border: var(--edge) solid transparent;
-  border-image: url(../img/frame.svg?v=6) 120 / var(--edge) stretch;
+  border-image: url(../img/frame.svg?v=7) 120 / var(--edge) stretch;
   background: var(--black);
 }
 
@@ -82,7 +82,7 @@ nav a[aria-current] { color: var(--text); border-color: var(--light); text-shado
   border-bottom-color: var(--blood);
   text-align: center;
 }
-.hero::before { content: ""; position: absolute; inset: auto 0 0; z-index: -1; height: 58%; background: radial-gradient(var(--clear) 58% at 50% 40%, #000 60%, #0000) no-repeat, url(../img/floor.svg?v=6) center / max(100%, 900px) 100% no-repeat; opacity: .75; }
+.hero::before { content: ""; position: absolute; inset: auto 0 0; z-index: -1; height: 58%; background: radial-gradient(var(--clear) 58% at 50% 40%, #000 60%, #0000) no-repeat, url(../img/floor.svg?v=7) center / max(100%, 900px) 100% no-repeat; opacity: .75; }
 .hero::after { content: ""; position: absolute; left: 0; bottom: 0; width: 140px; height: 1px; background: linear-gradient(90deg, transparent, #ff8f97); transform: translateX(-140px); }
 h1 { font-weight: 400; font-size: 16px; line-height: 1.2; }
 h1 span { display: block; color: var(--quiet); }
@@ -141,6 +141,10 @@ h1 b { display: block; margin-top: 4px; font-weight: 300; font-size: clamp(56px,
 .pair .in { background: var(--in); }
 .pair .out { background: var(--out); }
 .pair .debt { background: var(--owe); }
+.pair i.plan { border: 1px solid; background: none; opacity: .8; }
+.pair .in.plan { border-color: var(--in); }
+.pair .out.plan { border-color: var(--out); }
+.pair .debt.plan { border-color: var(--owe); }
 .pair:hover:not(:disabled) i { filter: brightness(1.2); }
 .pair small { top: calc(100% + 10px); left: 50%; transform: translateX(-50%); }
 .pair:disabled small { opacity: .5; }
@@ -152,6 +156,8 @@ h1 b { display: block; margin-top: 4px; font-weight: 300; font-size: clamp(56px,
 .key::before { content: ""; display: inline-block; width: 9px; height: 9px; margin-right: 7px; background: var(--in); }
 .key.out::before { background: var(--out); }
 .key.debt::before { background: var(--owe); }
+.key.other::before { background: var(--quiet); }
+#still { min-height: 21px; margin: 8px 0 0; text-align: center; }
 
 /* ---- panels ---- */
 main { display: grid; gap: 12px; max-width: 1120px; margin: 14px auto; padding: 0 clamp(4px, 2vw, 24px); }
@@ -184,6 +190,7 @@ mark { padding: 0 8px; border: 1px solid var(--amber); border-radius: 2px; backg
 .date:first-child { border-top: 0; }
 .date b { display: block; font-weight: 300; font-size: 32px; line-height: 1; }
 .date.soon b { color: var(--amber); }
+.date .top b { font-weight: 500; font-size: 17px; line-height: 1.4; color: var(--text); }
 .date .name { font-weight: 500; }
 
 /* ---- tracker ---- */
@@ -198,7 +205,8 @@ mark { padding: 0 8px; border: 1px solid var(--amber); border-radius: 2px; backg
 .tick[aria-pressed=true] .box { border-color: var(--ice); box-shadow: 0 0 10px #5cc6d64d; }
 .tick[aria-pressed=true] .box::after { content: ""; display: block; width: 8px; height: 14px; margin: 2px 0 0 8px; border: solid var(--ice); border-width: 0 2px 2px 0; transform: rotate(42deg); }
 .edit { padding: 0 12px; color: var(--quiet); font-weight: 400; }
-#other h3 { margin: 22px 0 0; color: var(--quiet); font-weight: 500; font-size: 15px; line-height: 1.3; }
+#due:not(:empty) { margin-bottom: 14px; }
+#coming-name, #other h3 { margin: 22px 0 0; color: var(--quiet); font-weight: 500; font-size: 15px; line-height: 1.3; }
 .rest { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 6px 0; border-top: 1px solid var(--dim); }
 .rest:first-of-type { border-top: 0; }
 
@@ -207,6 +215,12 @@ mark { padding: 0 8px; border: 1px solid var(--amber); border-radius: 2px; backg
 .cell { position: relative; aspect-ratio: 1; min-height: 0; padding: 0; overflow: hidden; border-color: var(--dim); font-weight: 400; font-size: 16px; line-height: 1; }
 .cell i { position: absolute; inset: auto 0 0; background: #5c0912; border-top: 1px solid var(--light); }
 .cell span { position: relative; }
+.cell.later { color: var(--quiet); }
+.cell u { position: absolute; inset: 5px 0 auto; display: flex; justify-content: center; gap: 3px; }
+.cell s { width: 5px; height: 5px; background: var(--quiet); }
+.cell s.in { background: var(--in); }
+.cell s.out { background: var(--out); }
+.cell s.debt { background: var(--owe); }
 .cell.none { color: #8d7c7e; }      /* nothing was planned that day */
 .cell.full { border-color: var(--light); }
 .cell.full::after { content: ""; position: absolute; inset: auto 28% 5px; height: 2px; background: var(--ice); }
@@ -250,6 +264,8 @@ details .field + *, details fieldset { margin-top: 14px; }
 
 @media (max-width: 480px) {
   :root { --clear: 54%; }
+  .cell u { inset: 3px 0 auto; }
+  .cell { padding-top: 5px; }
   .week { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); }
 }
 

@@ -8,9 +8,16 @@ async function changeOwed(store, id, by) {
   if (debt) await store.merge('debts', id, { owed: cents((debt.owed || 0) + by) });
 }
 
-// Saves an entry. Returns a problem to show, or nothing when it worked.
-async function logMoney(store, entry) {
-  let left = null;
+// What this entry pays off, if anything was coming up for it: the same debt due within two weeks,
+// or the same amount within four days. Keeps a payment from being counted twice.
+const matches = entry => d => isMoney(d) && kindOf(d) === entry.kind && (entry.kind === 'debt'
+  ? d.debt === entry.debt && d.date <= shift(entry.date, 14)
+  : d.amount === entry.amount && Math.abs(between(entry.date, d.date)) <= 4);
+
+// Saves an entry. item: the upcoming one it pays, when you started from there.
+// Returns a problem to show, or nothing when it worked.
+async function logMoney(store, entry, item) {
+  let left = null, done = null;
   if (entry.debt) {
     // Start from the balance saved right now, in case another device changed it.
     const debt = await store.get('debts', entry.debt);
@@ -22,10 +29,15 @@ async function logMoney(store, entry) {
   const id = 'm' + Date.now();
   try { await store.set('money', id, entry); }
   catch (e) { if (entry.debt) await changeOwed(store, entry.debt, entry.amount); throw e; }
-  toast(left === 0 ? `${entry.name} is paid off.`
+  try {
+    item ||= (await store.all('dates')).filter(matches(entry)).sort((a, b) => (a.date < b.date ? -1 : 1))[0];
+    if (item) done = await settle(store, item, entry.amount);
+  } catch (e) { await dropMoney(store, { ...entry, id }); throw e; }
+  toast((left === 0 ? `${entry.name} is paid off.`
     : entry.kind === 'in' ? `${money(entry.amount)} in.`
     : entry.kind === 'out' ? `${money(entry.amount)} out.`
-    : `${money(entry.amount)} paid${entry.name ? ' on ' + entry.name : ' on debt'}.`, () => dropMoney(store, { ...entry, id }));
+    : `${money(entry.amount)} paid${entry.name ? ' on ' + entry.name : ' on debt'}.`) + (done?.text || ''),
+  async () => { await dropMoney(store, { ...entry, id }); await done?.undo(); });
 }
 
 // Takes an entry out, and puts a payment back on its debt.

@@ -9,7 +9,7 @@
 <link rel="icon" href="img/icon.svg">
 <link rel="apple-touch-icon" href="img/icon-180.png">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Oxanium:wght@300..600&display=swap">
-<link rel="stylesheet" href="css/style.css?v=6">
+<link rel="stylesheet" href="css/style.css?v=7">
 </head>
 <body>
 <nav>
@@ -36,6 +36,7 @@
       <p><span class="key out">Out</span> <b id="sum-out">…</b></p>
       <p><span class="key debt">Debt paid</span> <b id="sum-debt">…</b></p>
     </div>
+    <p class="hint" id="still"></p>
   </div>
   <p id="status" role="status"></p>
 </header>
@@ -49,8 +50,10 @@
         <button type="button" id="day-next" aria-label="Next day">›</button>
       </div>
       <p class="under"><span id="day-score"></span> <button type="button" id="day-today" class="link" hidden>Back to today</button></p>
+      <div id="due"></div>
       <div id="tasks"></div>
       <button type="button" class="wide plus" id="add-task" aria-label="Add a task" data-wait disabled>+</button>
+      <button type="button" class="wide" id="add-due" hidden>+ Upcoming payment</button>
       <div id="other"></div>
     </section>
     <section class="frame">
@@ -67,7 +70,12 @@
     <p class="under" id="month-score"></p>
     <div class="weekdays" aria-hidden="true"><span>Mon</span><span>Tue</span><span>Wed</span><span>Thu</span><span>Fri</span><span>Sat</span><span>Sun</span></div>
     <div id="month"></div>
-    <p class="hint">Each day fills up as you score. Tap a day to open it and fix anything you missed.</p>
+    <p class="hint">Days fill up as you score. Dots are what's coming up. Tap a day to open it.</p>
+    <div id="coming-box">
+      <h3 id="coming-name">Coming up</h3>
+      <div id="coming"></div>
+      <button type="button" class="wide" id="add-coming" data-wait disabled>+ Upcoming payment</button>
+    </div>
   </section>
 </main>
 
@@ -90,11 +98,12 @@
 </dialog>
 <div id="toast" role="status" hidden></div>
 
-<script src="js/config.js?v=6"></script>
-<script src="js/store.js?v=6"></script>
-<script src="js/ui.js?v=6"></script>
-<script src="js/money.js?v=6"></script>
-<script src="js/graphs.js?v=6"></script>
-<script src="js/tracker.js?v=6"></script>
+<script src="js/config.js?v=7"></script>
+<script src="js/store.js?v=7"></script>
+<script src="js/ui.js?v=7"></script>
+<script src="js/upcoming.js?v=7"></script>
+<script src="js/money.js?v=7"></script>
+<script src="js/graphs.js?v=7"></script>
+<script src="js/tracker.js?v=7"></script>
 </body>
 </html>
