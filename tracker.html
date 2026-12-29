@@ -3,19 +3,25 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Daily tracker</title>
+<title>Dash tracker</title>
 <meta name="claude:search" content="A daily tracker, black with thin blood-red lines of light. Mark each task done or not, 1 or 0. Two graphs at the top show your score day by day, and money in, money out and debt payments by month. Below are today's tasks, a money log and a month calendar. A habit tracker with a simple budget.">
 <meta name="robots" content="noindex">
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="apple-mobile-web-app-title" content="Dash">
+<meta name="theme-color" content="#000000">
 <link rel="icon" href="img/icon.svg">
 <link rel="apple-touch-icon" href="img/icon-180.png">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Oxanium:wght@300..600&display=swap">
-<link rel="stylesheet" href="css/style.css?v=7">
+<link rel="stylesheet" href="css/style.css?v=10">
 </head>
 <body>
 <nav>
+  <b>Dash</b>
   <a href="index.html">Debts</a>
   <a href="tracker.html" aria-current="page">Tracker</a>
 </nav>
+
+<button type="button" id="strip" hidden></button>
 
 <header class="hero graphs">
   <div class="graph">
@@ -42,6 +48,7 @@
 </header>
 
 <main>
+  <!-- left: your progress -->
   <div class="column">
     <section class="frame">
       <div class="step">
@@ -50,33 +57,35 @@
         <button type="button" id="day-next" aria-label="Next day">›</button>
       </div>
       <p class="under"><span id="day-score"></span> <button type="button" id="day-today" class="link" hidden>Back to today</button></p>
-      <div id="due"></div>
       <div id="tasks"></div>
       <button type="button" class="wide plus" id="add-task" aria-label="Add a task" data-wait disabled>+</button>
-      <button type="button" class="wide" id="add-due" hidden>+ Upcoming payment</button>
       <div id="other"></div>
+    </section>
+    <section class="frame">
+      <div class="step">
+        <button type="button" id="month-back" data-wait disabled aria-label="Previous month">‹</button>
+        <h2 id="month-name">This month</h2>
+        <button type="button" id="month-next" aria-label="Next month">›</button>
+      </div>
+      <p class="under" id="month-score"></p>
+      <div class="weekdays" aria-hidden="true"><span>Mon</span><span>Tue</span><span>Wed</span><span>Thu</span><span>Fri</span><span>Sat</span><span>Sun</span></div>
+      <div id="month"></div>
+      <p class="hint">Days fill up as you score. Dots are payments, paydays and dates. Tap a day to open it.</p>
+    </section>
+  </div>
+  <!-- right: your money -->
+  <div class="column">
+    <section class="frame">
+      <h2 id="coming-name">Payments due</h2>
+      <p class="about"><span id="coming-sum"></span> <button type="button" id="coming-all" class="link" hidden>Show all</button></p>
+      <div id="coming"></div>
+      <button type="button" class="wide" id="add-coming" data-wait disabled>+ Upcoming payment</button>
     </section>
     <section class="frame">
       <h2 id="log-name">Money</h2>
       <div id="log"></div>
     </section>
   </div>
-  <section class="frame">
-    <div class="step">
-      <button type="button" id="month-back" data-wait disabled aria-label="Previous month">‹</button>
-      <h2 id="month-name">This month</h2>
-      <button type="button" id="month-next" aria-label="Next month">›</button>
-    </div>
-    <p class="under" id="month-score"></p>
-    <div class="weekdays" aria-hidden="true"><span>Mon</span><span>Tue</span><span>Wed</span><span>Thu</span><span>Fri</span><span>Sat</span><span>Sun</span></div>
-    <div id="month"></div>
-    <p class="hint">Days fill up as you score. Dots are what's coming up. Tap a day to open it.</p>
-    <div id="coming-box">
-      <h3 id="coming-name">Coming up</h3>
-      <div id="coming"></div>
-      <button type="button" class="wide" id="add-coming" data-wait disabled>+ Upcoming payment</button>
-    </div>
-  </section>
 </main>
 
 <footer>
@@ -98,12 +107,12 @@
 </dialog>
 <div id="toast" role="status" hidden></div>
 
-<script src="js/config.js?v=7"></script>
-<script src="js/store.js?v=7"></script>
-<script src="js/ui.js?v=7"></script>
-<script src="js/upcoming.js?v=7"></script>
-<script src="js/money.js?v=7"></script>
-<script src="js/graphs.js?v=7"></script>
-<script src="js/tracker.js?v=7"></script>
+<script src="js/config.js?v=10"></script>
+<script src="js/store.js?v=10"></script>
+<script src="js/ui.js?v=10"></script>
+<script src="js/upcoming.js?v=10"></script>
+<script src="js/money.js?v=10"></script>
+<script src="js/graphs.js?v=10"></script>
+<script src="js/tracker.js?v=10"></script>
 </body>
 </html>

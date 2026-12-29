@@ -3,7 +3,7 @@
 // An item looks like {name, date, note, about, amount, income, debt: debtId, repeat, day, left, auto}.
 //   date    the next time it comes round           day   the day of the month a monthly one aims for
 //   amount  missing for things that aren't money   left  what's still due after paying part of it
-//   income  true for money coming in               auto  logs itself on the day (database/automatic.sql)
+//   income  true for money coming in               auto  logs itself on the day, see logDue()
 const REPEATS = { '': 'Once', weeks: 'Every 2 weeks', twice: 'Twice a month', month: 'Every month' };
 const isMoney = d => d.amount > 0;
 const stillDue = d => d.left ?? d.amount;
@@ -24,14 +24,37 @@ function timesDue(list, from, to) {
   const out = [];
   for (const d of list) for (let date = d.date, i = 0; date && date <= to && i < 800; date = nextTime(d, date), i++)
     if (date >= from) out.push({ d, date, amount: i ? d.amount : stillDue(d) });
-  return out.sort((a, b) => (a.date + a.d.name < b.date + b.d.name ? -1 : 1));
+  const place = x => x.date + (x.d.income ? 0 : 1) + x.d.name; // on the same day, pay comes in before it goes out
+  return out.sort((a, b) => (place(a) < place(b) ? -1 : 1));
+}
+// The same, from a day on, plus anything overdue
+const dueFrom = (list, from, to) => timesDue(list, '0000', to).filter(x => x.date >= from || x.date === x.d.date);
+
+const countdown = date => { const n = between(now(), date); return n === 0 ? 'today' : n === 1 ? 'tomorrow' : n > 0 ? `in ${n} days` : n === -1 ? '1 day overdue' : `${-n} days overdue`; };
+
+// Splits what's coming into paychecks: each payday, with everything due before the next one.
+// What's due before the first payday comes first, with no pay of its own.
+function paychecks(list, from, count = 3) {
+  const groups = [{ pays: [], items: [] }];
+  for (const x of dueFrom(list, from, shift(from, 200))) {
+    const last = groups.at(-1);
+    if (!x.d.income) last.items.push(x);
+    else if (last.pays[0]?.date === x.date) last.pays.push(x);
+    else if (groups.length > count) break;
+    else groups.push({ pays: [x], items: [] });
+  }
+  for (const g of groups) {
+    g.out = g.items.reduce((sum, x) => sum + (isMoney(x.d) ? x.amount : 0), 0);
+    g.left = g.pays.reduce((sum, x) => sum + x.amount, 0) - g.out;
+  }
+  return groups.filter(g => g.pays.length || g.items.length);
 }
 
-// One line in a list. when: show the day too
-const comingRow = ({ d, date, amount }, open, when) => el('button', { type: 'button', class: 'row line', onclick: () => open(d) },
+// One line in a list
+const comingRow = ({ d, date, amount }, open) => el('button', { type: 'button', class: 'row line' + (isMoney(d) && !d.income && between(now(), date) <= 3 ? ' soon' : ''), onclick: () => open(d) },
   el('span', { class: 'top' }, el('span', { class: 'key ' + kindOf(d) }, d.name), amount > 0 && el('b', {}, (d.income ? '+' : '−') + money(amount))),
-  el('small', {}, [when && (d.about ? 'Around ' : '') + say(date, { weekday: d.about ? undefined : 'short', month: 'short', day: 'numeric' }),
-    d.repeat && REPEATS[d.repeat], d.note].filter(Boolean).join('. ')));
+  el('small', {}, (d.about ? 'Around ' : '') + say(date, { weekday: d.about ? undefined : 'short', month: 'short', day: 'numeric' }) + ', ', el('em', {}, countdown(date)),
+    ...[d.repeat && REPEATS[d.repeat], d.note].filter(Boolean).map(text => '. ' + text)));
 
 // Takes money off an item: what's left stays due, a repeating one moves on, a finished one goes.
 async function settle(store, d, paid) {
@@ -45,6 +68,24 @@ async function settle(store, d, paid) {
   };
 }
 
+// Logs the items marked to log themselves, once their day has come. On GitHub Pages with your account a
+// daily job in the database does this (database/automatic.sql); everywhere else it happens when you open the page.
+// Each time has its own id in the money log, so nothing is ever logged twice.
+async function logDue(store) {
+  const today = now();
+  for (const d of (await store.all('dates')).filter(d => d.auto && isMoney(d) && d.date <= today)) {
+    let date = d.date, sum = stillDue(d);
+    for (; date && date <= today; date = nextTime(d, date), sum = d.amount) {
+      const id = `auto-${d.id}-${date}`, debt = !d.income && d.debt && await store.get('debts', d.debt);
+      if (await store.get('money', id)) continue;
+      await store.set('money', id, { date, amount: sum, auto: true, kind: d.income ? 'in' : debt ? 'debt' : 'out',
+        note: debt ? 'Logged by itself' : d.name, ...(debt ? { debt: d.debt, name: debt.name } : {}) });
+      if (debt?.owed != null) await store.merge('debts', d.debt, { owed: cents(Math.max(0, debt.owed - sum)) });
+    }
+    if (date) await store.merge('dates', d.id, { date, left: null }); else await store.remove('dates', d.id);
+  }
+}
+
 // The form behind "+ Upcoming payment" and behind every line of the list.
 function editUpcoming(store, debts, d, date) {
   const open = debts.filter(x => x.owed > 0 || x.id === d?.debt).sort((a, b) => (a.order || 0) - (b.order || 0));
@@ -55,7 +96,7 @@ function editUpcoming(store, debts, d, date) {
   const which = pick('due-debt', 'Which debt', [...open.map(x => [x.id, x.name]), ['', 'Not a debt, like rent or a bill']], d ? d.debt || '' : open[0]?.id || '');
   const sum = field('due-amount', 'Amount ($)', { inputmode: 'decimal', value: d?.amount });
   const tickbox = (id, text, on) => el('label', { class: 'chip' }, el('input', { type: 'checkbox', id, checked: on }), el('span', {}, text));
-  const auto = store.where === 'account' && tickbox('due-auto', 'Log it by itself on the day', !!d?.auto);
+  const auto = tickbox('due-auto', 'Log it by itself on the day', !!d?.auto);
   const fields = [kinds, which, sum,
     field('due-name', 'Name', { value: d?.name, maxlength: 80 }, 'For a debt you can leave this empty.'),
     field('due-day', 'Day', { type: 'date', value: d?.date || date || now() }),
@@ -65,7 +106,7 @@ function editUpcoming(store, debts, d, date) {
   const sort = () => {
     const kind = picked('due-kind');
     which.hidden = kind !== 'pay'; sum.hidden = kind === 'other';
-    if (auto) auto.hidden = kind === 'other';
+    auto.hidden = kind === 'other';
   };
   kinds.onchange = sort;
 
@@ -103,7 +144,7 @@ function editUpcoming(store, debts, d, date) {
       const data = {
         name, date: day, note: $('due-note').value.trim(), about: $('due-about').checked, amount: cash, income: kind === 'in',
         debt: debt ? debt.id : null, repeat: $('due-repeat').value, day: d?.date === day && d.day ? d.day : +day.slice(8),
-        left: d?.amount === cash ? d?.left ?? null : null, auto: kind !== 'other' && !!$('due-auto')?.checked
+        left: d?.amount === cash ? d?.left ?? null : null, auto: kind !== 'other' && $('due-auto').checked
       };
       if (d) await store.merge('dates', d.id, data); else await store.set('dates', 'e' + Date.now(), data);
     }

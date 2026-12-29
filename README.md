@@ -1,4 +1,4 @@
-# Life dashboard
+# Dash
 
 Two pages, written in plain HTML, CSS and JavaScript. There is nothing to install or build.
 
@@ -19,6 +19,7 @@ js/upcoming.js    upcoming payments, paydays and dates, used by both pages
 js/money.js       logging money, used by both pages
 js/graphs.js      the two graphs
 js/tracker.js     tracker page: tasks, streaks, month, money log
+manifest.webmanifest  the name and icon when it's added to a phone's home screen
 img/              panel border, grid floor and icons
 lib/              the Supabase library, version 2.120.0, used for signing in
 database/setup.sql      the table, and the rule that only you can read your rows
@@ -62,7 +63,7 @@ On GitHub's free plan the repo has to be public for this to work.
 
 ## After changing a CSS, JS or image file
 
-Browsers keep old copies for a while. Raise the `?v=7` number wherever it appears in both HTML files
+Browsers keep old copies for a while. Raise the `?v=10` number wherever it appears in both HTML files
 and in `css/style.css`, so everyone gets the new version at once.
 
 ## Adding a page

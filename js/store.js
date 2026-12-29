@@ -28,7 +28,9 @@ const Store = (() => {
     get: async (list, id) => read(list)[id],
     set: async (list, id, data) => write(list, { ...read(list), [id]: data }),
     merge: async (list, id, data) => { const all = read(list); write(list, { ...all, [id]: blend(all[id] || {}, data) }); },
-    remove: async (list, id) => { const all = read(list); delete all[id]; write(list, all); }
+    remove: async (list, id) => { const all = read(list); delete all[id]; write(list, all); },
+    // Runs a job in one open tab at a time
+    once: job => navigator.locks ? navigator.locks.request(KEY + 'job', { ifAvailable: true }, lock => lock && job()) : job()
   };
 
   // ---- in Claude ----
@@ -45,7 +47,9 @@ const Store = (() => {
         try { await doc(list, id).update(data); }
         catch (e) { if (e?.code !== 'invalid_argument') throw e; await doc(list, id).set(data); } // not there yet
       }),
-      remove: (list, id) => queue(() => doc(list, id).delete())
+      remove: (list, id) => queue(() => doc(list, id).delete()),
+      // Runs a job on one device at a time
+      once: async job => { if ((await doc('locks', 'job').acquire({ holder: 'h' + Math.random().toString(36).slice(2), ttlMs: 60000 })).acquired) await job(); }
     };
   };
 
@@ -98,7 +102,7 @@ const Store = (() => {
 
   // Signed in already, or a place that only offers signIn() until you are.
   const account = async () => {
-    await new Promise((ok, no) => document.head.append(Object.assign(document.createElement('script'), { src: 'lib/supabase.js?v=7', onload: ok, onerror: no })));
+    await new Promise((ok, no) => document.head.append(Object.assign(document.createElement('script'), { src: 'lib/supabase.js?v=10', onload: ok, onerror: no })));
     const sb = window.supabase.createClient(ACCOUNT.url, ACCOUNT.key);
     const { data } = await sb.auth.getSession();
     if (data.session) return cloud(sb);

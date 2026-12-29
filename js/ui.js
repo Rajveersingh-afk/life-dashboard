@@ -136,7 +136,7 @@ function openMove(store, just) {
 const signedIn = place => new Promise(done => {
   const wrong = el('p', { id: 'login-problem', role: 'alert' });
   const button = el('button', { class: 'wide main' }, 'Sign in');
-  const login = el('main', { id: 'login' }, el('section', { class: 'frame' }, el('h1', {}, 'Sign in'), el('form', { onsubmit: async e => {
+  const login = el('main', { id: 'login' }, el('section', { class: 'frame' }, el('h1', {}, 'Dash'), el('p', { class: 'about' }, 'Sign in to see your numbers.'), el('form', { onsubmit: async e => {
     e.preventDefault();
     button.disabled = true; wrong.textContent = '';
     try {
@@ -176,4 +176,8 @@ async function start(run) {
   $('move').hidden = false;
   $('move').onclick = () => openMove(store);
   run(store, () => { clearTimeout(slow); status.textContent = 'Your data could not be loaded. Reopen the page.'; });
+  // Log what logs itself, now and again when a new day starts.
+  let last = '';
+  const catchUp = () => { if (last !== now()) { last = now(); store.once?.(() => logDue(store))?.catch(() => { last = ''; }); } };
+  catchUp(); setInterval(catchUp, 60000);
 }

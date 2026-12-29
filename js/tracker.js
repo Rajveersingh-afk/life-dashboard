@@ -6,6 +6,7 @@
 // A day looks like {date, done: {taskId: true}}.
 let store, tasks, days, entries, debts, coming;
 let today = now(), shown = today, month = today.slice(0, 7), moneyMonth = month;
+let ahead = null; // a day to come, picked in the calendar
 let peekDay = null, peekMonth = null; // what the pointer is over in a graph
 const saving = new Map(); // ticks on their way to being saved, so the page never flickers back
 
@@ -75,7 +76,7 @@ const openComing = d => editUpcoming(store, debts, d);
 function draw() {
   if (!loaded()) return;
   const focus = document.activeElement?.id;
-  drawScore(); drawMoney(); drawDay(); drawMonth();
+  drawScore(); drawMoney(); drawDay(); drawMonth(); drawComing();
   if (focus && document.activeElement?.id !== focus) $(focus)?.focus({ preventScroll: true });
 }
 
@@ -105,7 +106,7 @@ function drawMoney() {
   const months = Array.from({ length: 6 }, (_, i) => moveMonth(start, i));
   moneyGraph($('money-graph'), {
     months, sums: months.map(sumOf), plans: months.map(planOf), shown: moneyMonth,
-    onPick: m => { moneyMonth = month = m; draw(); }, onPeek: m => { peekMonth = m; drawSums(); }
+    onPick: m => { moneyMonth = month = m; ahead = null; draw(); }, onPeek: m => { peekMonth = m; drawSums(); }
   });
   drawSums();
   $('log-name').textContent = 'Money in ' + say(moneyMonth + '-01', { month: 'long' });
@@ -118,11 +119,11 @@ function drawMoney() {
 }
 
 function drawSums() {
-  const m = peekMonth || moneyMonth, ahead = m > today.slice(0, 7), p = planOf(m), s = ahead ? p : sumOf(m), left = s.in - s.out - s.debt;
-  const name = say(m + '-01', { month: 'long' }), rest = left + p.in - p.out - p.debt;
-  $('left-name').textContent = ahead ? (left < 0 ? 'Planned short in ' : 'Planned left in ') + name : (left < 0 ? 'Overspent in ' : 'Left in ') + name;
-  $('still').textContent = ahead ? 'Planned, from what repeats and what\'s due.'
-    : p.in + p.out + p.debt ? `Still to come: ${money(p.in)} in, ${money(p.out + p.debt)} out. ${rest < 0 ? 'That leaves you ' + money(-rest) + ' short.' : 'That leaves ' + money(rest) + '.'}` : '';
+  const m = peekMonth || moneyMonth, later = m > today.slice(0, 7), p = planOf(m), s = later ? p : sumOf(m), left = s.in - s.out - s.debt;
+  const name = say(m + '-01', { month: 'long' });
+  $('left-name').textContent = later ? (left < 0 ? 'Planned short in ' : 'Planned left in ') + name : (left < 0 ? 'Overspent in ' : 'Left in ') + name;
+  $('still').textContent = later ? 'Planned, from what repeats and what\'s due.'
+    : p.in + p.out + p.debt ? `Still to come in ${name}: ${money(p.in)} in, ${money(p.out + p.debt)} out.` : '';
   $('left').textContent = money(Math.abs(left));
   $('sum-in').textContent = money(s.in);
   $('sum-out').textContent = money(s.out);
@@ -136,18 +137,11 @@ const dayList = list => list.length === 7 ? 'Every day'
 const editButton = t => el('button', { type: 'button', class: 'edit', id: 'edit-' + t.id, 'aria-label': 'Edit ' + t.name, onclick: () => editTask(t.id) }, 'Edit');
 
 function drawDay() {
-  const ago = between(shown, today), ahead = ago < 0, s = scoreOn(shown);
+  const ago = between(shown, today), s = scoreOn(shown);
   $('day-name').textContent = say(shown, { weekday: 'long', month: 'short', day: 'numeric' });
-  $('day-score').textContent = (ago === 0 ? 'Today' : ago === 1 ? 'Yesterday' : ago === -1 ? 'Tomorrow' : ahead ? `In ${-ago} days` : ago + ' days ago') + (s.of && !ahead ? `. ${s.got} of ${s.of}` : '');
+  $('day-score').textContent = (ago === 0 ? 'Today' : ago === 1 ? 'Yesterday' : ago + ' days ago') + (s.of ? `. ${s.got} of ${s.of}` : '');
   $('day-today').hidden = ago === 0;
-  $('day-next').disabled = shown >= shift(today, 730);
-
-  // What's due that day. Today also shows anything overdue.
-  const due = timesDue(coming, shown, shown);
-  if (ago === 0) due.unshift(...timesDue(coming, '0000', shift(today, -1)).filter(x => x.date === x.d.date));
-  fill($('due'), due.map(x => comingRow(x, openComing, x.date !== shown)));
-  $('add-task').hidden = ahead; $('add-due').hidden = !ahead;
-  if (ahead) { fill($('tasks'), !due.length && el('p', { class: 'empty' }, 'Nothing coming up that day.')); fill($('other')); return; }
+  $('day-next').disabled = ago === 0;
 
   const planned = tasks.filter(t => planOn(t, shown));
   fill($('tasks'), planned.length ? planned.map(t => {
@@ -170,7 +164,7 @@ function drawMonth() {
   $('month-next').disabled = month >= moveMonth(now, 24);
   let got = 0, of = 0, full = 0;
   // Today and later, by day
-  const due = month < now ? [] : timesDue(coming, month === now ? '0000' : first, month + '-31').filter(x => x.date >= today || x.date === x.d.date);
+  const due = month < now ? [] : month === now ? dueFrom(coming, today, month + '-31') : timesDue(coming, first, month + '-31');
   fill($('month'), Array.from({ length }, (_, i) => {
     const date = month + '-' + String(i + 1).padStart(2, '0'), later = date > today, s = scoreOn(date);
     if (!later) { got += s.got; of += s.of; full += s.full; }
@@ -178,28 +172,58 @@ function drawMonth() {
     if (level) level.style.height = 100 * s.got / s.of + '%';
     const here = due.filter(x => x.date === date);
     const cell = el('button', {
-      type: 'button', id: 'day-' + date, onclick: () => { shown = date; draw(); seeDay(); },
-      class: 'cell' + (later ? ' later' : !s.of ? ' none' : s.full ? ' full' : '') + (date === today ? ' now' : '') + (date === shown ? ' shown' : ''),
+      type: 'button', id: 'day-' + date, onclick: () => { if (later) ahead = date; else { ahead = null; shown = date; } draw(); see(later ? 'coming-name' : 'day-name'); },
+      class: 'cell' + (later ? ' later' : !s.of ? ' none' : s.full ? ' full' : '') + (date === today ? ' now' : '') + (date === (ahead || shown) ? ' shown' : ''),
       'aria-label': say(date, { weekday: 'long', month: 'long', day: 'numeric' }) + (s.of && !later ? `, ${s.got} of ${s.of}` : '') + here.map(x => `, ${x.d.name}`).join(''),
-      'aria-current': date === shown && 'date'
+      'aria-current': date === (ahead || shown) && 'date'
     }, level, here.length > 0 && el('u', {}, ...here.slice(0, 3).map(x => el('s', { class: kindOf(x.d) }))), el('span', {}, String(i + 1)));
     if (!i) cell.style.gridColumnStart = (day(first).getDay() + 6) % 7 + 1;
     return cell;
   }));
   const out = due.reduce((n, x) => n + (isMoney(x.d) && !x.d.income ? x.amount : 0), 0);
   $('month-score').textContent = month > now ? (out ? money(out) + ' to pay' : 'Nothing to pay yet') : of ? `${plural(full, 'full day')}. ${got} of ${of}` : 'No scores this month';
-  $('coming-name').textContent = 'Coming up in ' + say(first, { month: 'long' });
-  $('coming-box').hidden = month < now;
-  fill($('coming'), due.length ? due.map(x => comingRow(x, openComing, true)) : el('p', { class: 'empty' }, 'Nothing coming up.'));
+}
+
+// The payments panel: paycheck by paycheck, or the day or month you picked in the calendar.
+function drawComing() {
+  const now = today.slice(0, 7), picked = ahead || month > now, soon = dueFrom(coming, today, shift(today, 7)).filter(x => isMoney(x.d) && !x.d.income);
+  const groups = paychecks(coming, today), row = x => comingRow(x, openComing), sum = list => list.reduce((n, x) => n + x.amount, 0);
+  $('coming-all').hidden = !picked;
+  if (picked) {
+    const list = ahead ? timesDue(coming, ahead, ahead) : timesDue(coming, month + '-01', month + '-31'), out = sum(list.filter(x => isMoney(x.d) && !x.d.income));
+    $('coming-name').textContent = ahead ? say(ahead, { weekday: 'long', month: 'short', day: 'numeric' }) : 'Payments in ' + say(month + '-01', { month: 'long' });
+    $('coming-sum').textContent = out ? money(out) + ' to pay' : 'Nothing to pay';
+    fill($('coming'), list.length ? list.map(row) : el('p', { class: 'empty' }, 'Nothing coming up.'));
+  } else {
+    $('coming-name').textContent = 'Payments due';
+    $('coming-sum').textContent = soon.length ? `${money(sum(soon))} in the next 7 days` : 'Nothing in the next 7 days';
+    fill($('coming'), groups.length ? groups.map(g => el('div', { class: 'check' },
+      ...(g.pays.length ? g.pays.map(row) : [el('h3', {}, 'Before your next pay')]), ...g.items.map(row),
+      g.out > 0 && el('p', { class: 'after' + (g.pays.length && g.left < 0 ? ' short' : '') },
+        !g.pays.length ? money(g.out) + ' to pay first' : g.left < 0 ? money(-g.left) + ' short on this pay' : money(g.left) + ' left from this pay')))
+      : el('p', { class: 'empty' }, 'Nothing coming up. Add rent, bills and paydays to see what each pay has to cover.'));
+  }
+  drawStrip(soon, groups);
+}
+
+// The reminder at the top of the page
+function drawStrip(soon, groups) {
+  const next = soon.length ? soon : dueFrom(coming, today, shift(today, 200)).filter(x => isMoney(x.d) && !x.d.income).slice(0, 1);
+  const short = soon.length && groups.find(g => g.pays.length && g.left < 0 && g.items.some(x => soon.some(y => y.d === x.d && y.date === x.date)));
+  $('strip').hidden = !next.length;
+  fill($('strip'), el('b', {}, soon.length ? 'Due soon' : 'Next payment'),
+    ...next.slice(0, 3).map(x => el('span', { class: between(today, x.date) <= 3 && 'soon' }, `${x.d.name} ${money(x.amount)} `, el('em', {}, countdown(x.date)))),
+    next.length > 3 && el('span', {}, `${next.length - 3} more`),
+    short && el('strong', {}, `${say(short.pays[0].date, { month: 'short', day: 'numeric' })} pay is ${money(-short.left)} short`));
 }
 
 // ---- changing things ----
-// On a phone the day's list can be off screen after tapping the calendar: bring it back.
-function seeDay() {
-  const box = $('day-name').getBoundingClientRect();
-  if (box.top < 0 || box.bottom > innerHeight - 120) $('day-name').scrollIntoView({ block: 'center', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+// On a phone the list you just opened can be off screen: bring it into view.
+function see(id) {
+  const box = $(id).getBoundingClientRect();
+  if (box.top < 0 || box.bottom > innerHeight - 120) $(id).scrollIntoView({ block: 'center', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
 }
-function goTo(date) { shown = date; month = date.slice(0, 7); draw(); }
+function goTo(date) { ahead = null; shown = date; month = date.slice(0, 7); draw(); }
 
 async function toggle(t, date) {
   const key = date + ' ' + t.id, on = !did(t, date);
@@ -280,11 +304,13 @@ start((place, failed) => {
   $('day-back').onclick = () => goTo(shift(shown, -1));
   $('day-next').onclick = () => goTo(shift(shown, 1));
   $('day-today').onclick = () => goTo(today);
-  $('month-back').onclick = () => { month = moveMonth(month, -1); draw(); };
-  $('month-next').onclick = () => { month = moveMonth(month, 1); draw(); };
+  $('month-back').onclick = () => { month = moveMonth(month, -1); ahead = null; draw(); };
+  $('month-next').onclick = () => { month = moveMonth(month, 1); ahead = null; draw(); };
+  $('coming-all').onclick = () => { ahead = null; month = today.slice(0, 7); draw(); };
+  $('strip').onclick = () => { ahead = null; month = today.slice(0, 7); draw(); see('coming-name'); };
   $('add-task').onclick = () => editTask();
   $('add-money').onclick = () => editMoney(store, debts);
-  $('add-due').onclick = $('add-coming').onclick = () => editUpcoming(store, debts, null, shown > today ? shown : today);
+  $('add-coming').onclick = () => editUpcoming(store, debts, null, ahead || (month > today.slice(0, 7) ? month + '-01' : today));
   addEventListener('resize', () => { if (tasks && days) drawScore(); });
 
   // Left open past midnight, the page moves on to the new day.
