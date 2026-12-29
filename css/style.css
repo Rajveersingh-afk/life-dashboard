@@ -35,7 +35,7 @@ small, .hint, .under, footer { color: var(--quiet); font-size: 14px; }
 /* The border: one thin line, lit at two corners. The drawing is img/frame.svg. */
 .frame {
   border: var(--edge) solid transparent;
-  border-image: url(../img/frame.svg?v=10) 120 / var(--edge) stretch;
+  border-image: url(../img/frame.svg?v=11) 120 / var(--edge) stretch;
   background: var(--black);
 }
 
@@ -83,7 +83,7 @@ nav a[aria-current] { color: var(--text); border-color: var(--light); text-shado
   border-bottom-color: var(--blood);
   text-align: center;
 }
-.hero::before { content: ""; position: absolute; inset: auto 0 0; z-index: -1; height: 58%; background: radial-gradient(var(--clear) 58% at 50% 40%, #000 60%, #0000) no-repeat, url(../img/floor.svg?v=10) center / max(100%, 900px) 100% no-repeat; opacity: .75; }
+.hero::before { content: ""; position: absolute; inset: auto 0 0; z-index: -1; height: 58%; background: radial-gradient(var(--clear) 58% at 50% 40%, #000 60%, #0000) no-repeat, url(../img/floor.svg?v=11) center / max(100%, 900px) 100% no-repeat; opacity: .75; }
 .hero::after { content: ""; position: absolute; left: 0; bottom: 0; width: 140px; height: 1px; background: linear-gradient(90deg, transparent, #ff8f97); transform: translateX(-140px); }
 h1 { font-weight: 400; font-size: 16px; line-height: 1.2; }
 h1 span { display: block; color: var(--quiet); }
@@ -225,12 +225,15 @@ em { font-style: normal; }
 .rest { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 6px 0; border-top: 1px solid var(--dim); }
 .rest:first-of-type { border-top: 0; }
 
-.weekdays, #month { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 5px; }
+.weekdays, #month, #pay-month { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 5px; }
 .weekdays { margin-bottom: 5px; text-align: center; font-size: 13px; color: var(--quiet); }
 .cell { position: relative; aspect-ratio: 1; min-height: 0; padding: 0; overflow: hidden; border-color: var(--dim); font-weight: 400; font-size: 16px; line-height: 1; }
 .cell i { position: absolute; inset: auto 0 0; background: #5c0912; border-top: 1px solid var(--light); }
 .cell span { position: relative; }
-.cell.later { color: var(--quiet); }
+.cell.has { border-color: #6d2028; }
+.under .key + .key { margin-left: 14px; }
+#pay-month { margin-bottom: 22px; }
+#pay-month .cell { aspect-ratio: 1.25; }
 .cell u { position: absolute; inset: 5px 0 auto; display: flex; justify-content: center; gap: 3px; }
 .cell s { width: 5px; height: 5px; background: var(--quiet); }
 .cell s.in { background: var(--in); }

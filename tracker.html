@@ -12,7 +12,7 @@
 <link rel="icon" href="img/icon.svg">
 <link rel="apple-touch-icon" href="img/icon-180.png">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Oxanium:wght@300..600&display=swap">
-<link rel="stylesheet" href="css/style.css?v=10">
+<link rel="stylesheet" href="css/style.css?v=11">
 </head>
 <body>
 <nav>
@@ -70,12 +70,20 @@
       <p class="under" id="month-score"></p>
       <div class="weekdays" aria-hidden="true"><span>Mon</span><span>Tue</span><span>Wed</span><span>Thu</span><span>Fri</span><span>Sat</span><span>Sun</span></div>
       <div id="month"></div>
-      <p class="hint">Days fill up as you score. Dots are payments, paydays and dates. Tap a day to open it.</p>
+      <p class="hint">Each day fills up as you score. Tap a day to fix anything you missed.</p>
     </section>
   </div>
   <!-- right: your money -->
   <div class="column">
     <section class="frame">
+      <div class="step">
+        <button type="button" id="pay-back" data-wait disabled aria-label="Previous month of payments">‹</button>
+        <h2 id="pay-name">Payments</h2>
+        <button type="button" id="pay-next" aria-label="Next month of payments">›</button>
+      </div>
+      <p class="under"><span class="key debt">Debt</span> <span class="key out">Bill</span> <span class="key in">Payday</span></p>
+      <div class="weekdays" aria-hidden="true"><span>Mon</span><span>Tue</span><span>Wed</span><span>Thu</span><span>Fri</span><span>Sat</span><span>Sun</span></div>
+      <div id="pay-month"></div>
       <h2 id="coming-name">Payments due</h2>
       <p class="about"><span id="coming-sum"></span> <button type="button" id="coming-all" class="link" hidden>Show all</button></p>
       <div id="coming"></div>
@@ -107,12 +115,12 @@
 </dialog>
 <div id="toast" role="status" hidden></div>
 
-<script src="js/config.js?v=10"></script>
-<script src="js/store.js?v=10"></script>
-<script src="js/ui.js?v=10"></script>
-<script src="js/upcoming.js?v=10"></script>
-<script src="js/money.js?v=10"></script>
-<script src="js/graphs.js?v=10"></script>
-<script src="js/tracker.js?v=10"></script>
+<script src="js/config.js?v=11"></script>
+<script src="js/store.js?v=11"></script>
+<script src="js/ui.js?v=11"></script>
+<script src="js/upcoming.js?v=11"></script>
+<script src="js/money.js?v=11"></script>
+<script src="js/graphs.js?v=11"></script>
+<script src="js/tracker.js?v=11"></script>
 </body>
 </html>

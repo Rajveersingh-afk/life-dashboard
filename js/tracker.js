@@ -6,7 +6,7 @@
 // A day looks like {date, done: {taskId: true}}.
 let store, tasks, days, entries, debts, coming;
 let today = now(), shown = today, month = today.slice(0, 7), moneyMonth = month;
-let ahead = null; // a day to come, picked in the calendar
+let payMonth = month, payDay = null; // what the payments calendar shows, and the day picked in it
 let peekDay = null, peekMonth = null; // what the pointer is over in a graph
 const saving = new Map(); // ticks on their way to being saved, so the page never flickers back
 
@@ -76,7 +76,7 @@ const openComing = d => editUpcoming(store, debts, d);
 function draw() {
   if (!loaded()) return;
   const focus = document.activeElement?.id;
-  drawScore(); drawMoney(); drawDay(); drawMonth(); drawComing();
+  drawScore(); drawMoney(); drawDay(); drawMonth(); drawPayMonth(); drawComing();
   if (focus && document.activeElement?.id !== focus) $(focus)?.focus({ preventScroll: true });
 }
 
@@ -106,7 +106,7 @@ function drawMoney() {
   const months = Array.from({ length: 6 }, (_, i) => moveMonth(start, i));
   moneyGraph($('money-graph'), {
     months, sums: months.map(sumOf), plans: months.map(planOf), shown: moneyMonth,
-    onPick: m => { moneyMonth = month = m; ahead = null; draw(); }, onPeek: m => { peekMonth = m; drawSums(); }
+    onPick: m => { moneyMonth = payMonth = m; payDay = null; draw(); }, onPeek: m => { peekMonth = m; drawSums(); }
   });
   drawSums();
   $('log-name').textContent = 'Money in ' + say(moneyMonth + '-01', { month: 'long' });
@@ -157,41 +157,62 @@ function drawDay() {
     el('span', {}, t.name, ' ', el('small', {}, dayList(latest(t).days))), editButton(t)))] : []);
 }
 
-function drawMonth() {
-  const first = month + '-01', length = new Date(+month.slice(0, 4), +month.slice(5), 0).getDate();
-  $('month-name').textContent = say(first, { month: 'long', year: 'numeric' });
-  const now = today.slice(0, 7);
-  $('month-next').disabled = month >= moveMonth(now, 24);
-  let got = 0, of = 0, full = 0;
-  // Today and later, by day
-  const due = month < now ? [] : month === now ? dueFrom(coming, today, month + '-31') : timesDue(coming, first, month + '-31');
-  fill($('month'), Array.from({ length }, (_, i) => {
-    const date = month + '-' + String(i + 1).padStart(2, '0'), later = date > today, s = scoreOn(date);
-    if (!later) { got += s.got; of += s.of; full += s.full; }
-    const level = !later && s.got > 0 && el('i');
-    if (level) level.style.height = 100 * s.got / s.of + '%';
-    const here = due.filter(x => x.date === date);
-    const cell = el('button', {
-      type: 'button', id: 'day-' + date, onclick: () => { if (later) ahead = date; else { ahead = null; shown = date; } draw(); see(later ? 'coming-name' : 'day-name'); },
-      class: 'cell' + (later ? ' later' : !s.of ? ' none' : s.full ? ' full' : '') + (date === today ? ' now' : '') + (date === (ahead || shown) ? ' shown' : ''),
-      'aria-label': say(date, { weekday: 'long', month: 'long', day: 'numeric' }) + (s.of && !later ? `, ${s.got} of ${s.of}` : '') + here.map(x => `, ${x.d.name}`).join(''),
-      'aria-current': date === (ahead || shown) && 'date'
-    }, level, here.length > 0 && el('u', {}, ...here.slice(0, 3).map(x => el('s', { class: kindOf(x.d) }))), el('span', {}, String(i + 1)));
-    if (!i) cell.style.gridColumnStart = (day(first).getDay() + 6) % 7 + 1;
-    return cell;
+// One month of days. cell(date) gives {class, label, inside, pick} for each; no pick means it can't be tapped.
+function drawDays(node, prefix, m, cell) {
+  const first = m + '-01', length = new Date(+m.slice(0, 4), +m.slice(5), 0).getDate();
+  fill(node, Array.from({ length }, (_, i) => {
+    const date = m + '-' + String(i + 1).padStart(2, '0'), c = cell(date);
+    const box = el('button', {
+      type: 'button', id: prefix + date, disabled: !c.pick, onclick: c.pick, class: 'cell ' + c.class + (date === today ? ' now' : ''),
+      'aria-label': say(date, { weekday: 'long', month: 'long', day: 'numeric' }) + c.label
+    }, c.inside, el('span', {}, String(i + 1)));
+    if (!i) box.style.gridColumnStart = (day(first).getDay() + 6) % 7 + 1;
+    return box;
   }));
-  const out = due.reduce((n, x) => n + (isMoney(x.d) && !x.d.income ? x.amount : 0), 0);
-  $('month-score').textContent = month > now ? (out ? money(out) + ' to pay' : 'Nothing to pay yet') : of ? `${plural(full, 'full day')}. ${got} of ${of}` : 'No scores this month';
 }
 
-// The payments panel: paycheck by paycheck, or the day or month you picked in the calendar.
+// Your progress: each day fills up with what you got done.
+function drawMonth() {
+  $('month-name').textContent = say(month + '-01', { month: 'long', year: 'numeric' });
+  $('month-next').disabled = month >= today.slice(0, 7);
+  let got = 0, of = 0, full = 0;
+  drawDays($('month'), 'day-', month, date => {
+    if (date > today) return { class: '', label: '' };
+    const s = scoreOn(date), level = s.got > 0 && el('i');
+    got += s.got; of += s.of; full += s.full;
+    if (level) level.style.height = 100 * s.got / s.of + '%';
+    return {
+      class: (!s.of ? 'none' : s.full ? 'full' : '') + (date === shown ? ' shown' : ''), label: s.of ? `, ${s.got} of ${s.of}` : '',
+      inside: level, pick: () => { shown = date; draw(); see('day-name'); }
+    };
+  });
+  $('month-score').textContent = of ? `${plural(full, 'full day')}. ${got} of ${of}` : 'No scores this month';
+}
+
+// Payments, paydays and dates, as far ahead as you like.
+function drawPayMonth() {
+  const now = today.slice(0, 7), end = payMonth + '-31';
+  const due = payMonth === now ? dueFrom(coming, today, end) : timesDue(coming, payMonth + '-01', end);
+  $('pay-name').textContent = say(payMonth + '-01', payMonth < moveMonth(now, 12) ? { month: 'long' } : { month: 'short', year: 'numeric' }) + ' payments';
+  $('pay-back').disabled = payMonth <= now; $('pay-next').disabled = payMonth >= moveMonth(now, 24);
+  drawDays($('pay-month'), 'pay-', payMonth, date => {
+    const here = due.filter(x => x.date === date);
+    return {
+      class: (here.length ? 'has' : 'none') + (date === payDay ? ' shown' : ''), label: here.map(x => `, ${x.d.name}`).join(''),
+      inside: here.length > 0 && el('u', {}, ...here.slice(0, 4).map(x => el('s', { class: kindOf(x.d) }))),
+      pick: date >= today || here.length ? () => { payDay = payDay === date ? null : date; draw(); } : null
+    };
+  });
+}
+
+// The list under it: paycheck by paycheck, or the day or month you picked.
 function drawComing() {
-  const now = today.slice(0, 7), picked = ahead || month > now, soon = dueFrom(coming, today, shift(today, 7)).filter(x => isMoney(x.d) && !x.d.income);
-  const groups = paychecks(coming, today), row = x => comingRow(x, openComing), sum = list => list.reduce((n, x) => n + x.amount, 0);
+  const now = today.slice(0, 7), picked = payDay || payMonth > now, soon = dueFrom(coming, today, shift(today, 7)).filter(x => isMoney(x.d) && !x.d.income);
+  const groups = paychecks(coming, today, 2), row = x => comingRow(x, openComing), sum = list => list.reduce((n, x) => n + x.amount, 0);
   $('coming-all').hidden = !picked;
   if (picked) {
-    const list = ahead ? timesDue(coming, ahead, ahead) : timesDue(coming, month + '-01', month + '-31'), out = sum(list.filter(x => isMoney(x.d) && !x.d.income));
-    $('coming-name').textContent = ahead ? say(ahead, { weekday: 'long', month: 'short', day: 'numeric' }) : 'Payments in ' + say(month + '-01', { month: 'long' });
+    const list = payDay ? timesDue(coming, payDay, payDay) : timesDue(coming, payMonth + '-01', payMonth + '-31'), out = sum(list.filter(x => isMoney(x.d) && !x.d.income));
+    $('coming-name').textContent = payDay ? say(payDay, { weekday: 'long', month: 'short', day: 'numeric' }) : 'Payments in ' + say(payMonth + '-01', { month: 'long' });
     $('coming-sum').textContent = out ? money(out) + ' to pay' : 'Nothing to pay';
     fill($('coming'), list.length ? list.map(row) : el('p', { class: 'empty' }, 'Nothing coming up.'));
   } else {
@@ -223,7 +244,7 @@ function see(id) {
   const box = $(id).getBoundingClientRect();
   if (box.top < 0 || box.bottom > innerHeight - 120) $(id).scrollIntoView({ block: 'center', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
 }
-function goTo(date) { ahead = null; shown = date; month = date.slice(0, 7); draw(); }
+function goTo(date) { shown = date; month = date.slice(0, 7); draw(); }
 
 async function toggle(t, date) {
   const key = date + ' ' + t.id, on = !did(t, date);
@@ -304,13 +325,17 @@ start((place, failed) => {
   $('day-back').onclick = () => goTo(shift(shown, -1));
   $('day-next').onclick = () => goTo(shift(shown, 1));
   $('day-today').onclick = () => goTo(today);
-  $('month-back').onclick = () => { month = moveMonth(month, -1); ahead = null; draw(); };
-  $('month-next').onclick = () => { month = moveMonth(month, 1); ahead = null; draw(); };
-  $('coming-all').onclick = () => { ahead = null; month = today.slice(0, 7); draw(); };
-  $('strip').onclick = () => { ahead = null; month = today.slice(0, 7); draw(); see('coming-name'); };
+  $('month-back').onclick = () => { month = moveMonth(month, -1); draw(); };
+  $('month-next').onclick = () => { month = moveMonth(month, 1); draw(); };
+  const showAll = () => { payDay = null; payMonth = today.slice(0, 7); draw(); };
+  const goPay = n => { payMonth = moveMonth(payMonth, n); payDay = null; draw(); };
+  $('pay-back').onclick = () => goPay(-1);
+  $('pay-next').onclick = () => goPay(1);
+  $('coming-all').onclick = showAll;
+  $('strip').onclick = () => { showAll(); see('coming-name'); };
   $('add-task').onclick = () => editTask();
   $('add-money').onclick = () => editMoney(store, debts);
-  $('add-coming').onclick = () => editUpcoming(store, debts, null, ahead || (month > today.slice(0, 7) ? month + '-01' : today));
+  $('add-coming').onclick = () => editUpcoming(store, debts, null, payDay || (payMonth > today.slice(0, 7) ? payMonth + '-01' : today));
   addEventListener('resize', () => { if (tasks && days) drawScore(); });
 
   // Left open past midnight, the page moves on to the new day.
@@ -318,6 +343,8 @@ start((place, failed) => {
     if (today === now()) return;
     const was = today; today = now();
     if (moneyMonth === was.slice(0, 7)) moneyMonth = today.slice(0, 7);
+    if (payMonth < today.slice(0, 7)) payMonth = today.slice(0, 7);
+    if (payDay && payDay < today) payDay = null;
     if (shown === was) goTo(today); else draw();
   };
   setInterval(newDay, 30000);
