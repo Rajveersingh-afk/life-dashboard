@@ -35,7 +35,7 @@ small, .hint, .under, footer { color: var(--quiet); font-size: 14px; }
 /* The border: one thin line, lit at two corners. The drawing is img/frame.svg. */
 .frame {
   border: var(--edge) solid transparent;
-  border-image: url(../img/frame.svg?v=5) 120 / var(--edge) stretch;
+  border-image: url(../img/frame.svg?v=6) 120 / var(--edge) stretch;
   background: var(--black);
 }
 
@@ -82,7 +82,7 @@ nav a[aria-current] { color: var(--text); border-color: var(--light); text-shado
   border-bottom-color: var(--blood);
   text-align: center;
 }
-.hero::before { content: ""; position: absolute; inset: auto 0 0; z-index: -1; height: 58%; background: radial-gradient(var(--clear) 58% at 50% 40%, #000 60%, #0000) no-repeat, url(../img/floor.svg?v=5) center / max(100%, 900px) 100% no-repeat; opacity: .75; }
+.hero::before { content: ""; position: absolute; inset: auto 0 0; z-index: -1; height: 58%; background: radial-gradient(var(--clear) 58% at 50% 40%, #000 60%, #0000) no-repeat, url(../img/floor.svg?v=6) center / max(100%, 900px) 100% no-repeat; opacity: .75; }
 .hero::after { content: ""; position: absolute; left: 0; bottom: 0; width: 140px; height: 1px; background: linear-gradient(90deg, transparent, #ff8f97); transform: translateX(-140px); }
 h1 { font-weight: 400; font-size: 16px; line-height: 1.2; }
 h1 span { display: block; color: var(--quiet); }

@@ -98,7 +98,7 @@ const Store = (() => {
 
   // Signed in already, or a place that only offers signIn() until you are.
   const account = async () => {
-    await new Promise((ok, no) => document.head.append(Object.assign(document.createElement('script'), { src: 'lib/supabase.js?v=5', onload: ok, onerror: no })));
+    await new Promise((ok, no) => document.head.append(Object.assign(document.createElement('script'), { src: 'lib/supabase.js?v=6', onload: ok, onerror: no })));
     const sb = window.supabase.createClient(ACCOUNT.url, ACCOUNT.key);
     const { data } = await sb.auth.getSession();
     if (data.session) return cloud(sb);

@@ -47,7 +47,7 @@ On GitHub's free plan the repo has to be public for this to work.
 
 ## After changing a CSS, JS or image file
 
-Browsers keep old copies for a while. Raise the `?v=5` number wherever it appears in both HTML files
+Browsers keep old copies for a while. Raise the `?v=6` number wherever it appears in both HTML files
 and in `css/style.css`, so everyone gets the new version at once.
 
 ## Adding a page
