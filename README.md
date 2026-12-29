@@ -33,6 +33,11 @@ Never commit that copied text: it holds your balances.
 In the repo on GitHub: Settings, Pages, Deploy from a branch, `main`, `/ (root)`, Save.
 On GitHub's free plan the repo has to be public for this to work.
 
+## After changing a CSS, JS or image file
+
+Browsers keep old copies for a while. Raise the `?v=3` number wherever it appears in both HTML files
+and in `css/style.css`, so everyone gets the new version at once.
+
 ## Adding a page
 
 Copy `tracker.html`, give it its own file in `js/`, and add a link to the `<nav>` of every page.
