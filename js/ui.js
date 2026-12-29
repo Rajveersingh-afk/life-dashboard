@@ -17,7 +17,7 @@ const fill = (node, ...kids) => node.replaceChildren(...kids.flat().filter(Boole
 const plural = (n, word, many = word + 's') => n.toLocaleString('en-CA') + ' ' + (n === 1 ? word : many);
 
 const money = n => (n < 0 ? '−$' : '$') + Math.abs(Math.round(n)).toLocaleString('en-CA');
-// '' is null, '$1,214.50' is 1214.5, anything else is NaN
+// '' is null, '$1,234.50' is 1234.5, anything else is NaN
 const amount = text => {
   const t = text.replace(/[$,\s]/g, '');
   return t === '' ? null : /^(\d+\.?\d*|\.\d+)$/.test(t) ? Math.round(t * 100) / 100 : NaN;
