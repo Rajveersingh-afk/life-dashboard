@@ -131,6 +131,27 @@ function openMove(store, just) {
   });
 }
 
+// ---- signing in ----
+// Shows only the sign-in form until it works, then hands back the place to save.
+const signedIn = place => new Promise(done => {
+  const wrong = el('p', { id: 'login-problem', role: 'alert' });
+  const button = el('button', { class: 'wide main' }, 'Sign in');
+  const login = el('main', { id: 'login' }, el('section', { class: 'frame' }, el('h1', {}, 'Sign in'), el('form', { onsubmit: async e => {
+    e.preventDefault();
+    button.disabled = true; wrong.textContent = '';
+    try {
+      const store = await place.signIn($('login-email').value.trim(), $('login-password').value);
+      login.remove(); document.body.classList.remove('locked'); done(store);
+    } catch (error) {
+      wrong.textContent = error?.status === 400 ? 'That email and password don\'t match.' : error?.status === 429 ? 'Too many tries. Wait a minute and try again.' : 'Could not sign in. Check your connection and try again.';
+      button.disabled = false;
+    }
+  } }, field('login-email', 'Email', { type: 'email', autocomplete: 'username', required: true }),
+  field('login-password', 'Password', { type: 'password', autocomplete: 'current-password', required: true }), wrong, button)));
+  document.body.classList.add('locked');
+  document.querySelector('nav').after(login);
+});
+
 // ---- starting a page ----
 // Buttons marked data-wait stay off until the saved data has arrived.
 const wake = () => document.querySelectorAll('[data-wait]').forEach(b => { b.disabled = false; b.removeAttribute('data-wait'); });
@@ -138,13 +159,20 @@ const wake = () => document.querySelectorAll('[data-wait]').forEach(b => { b.dis
 async function start(run) {
   const status = $('status');
   const slow = setTimeout(() => { status.textContent = 'Still loading. Check your connection.'; }, 10000);
-  const store = await Store.ready;
-  if (!store) { clearTimeout(slow); status.textContent = 'Sign in to Claude to see your numbers.'; return; }
+  let store = await Store.ready;
+  if (!store) {
+    clearTimeout(slow);
+    status.textContent = window.claude ? 'Sign in to Claude to see your numbers.' : 'Your account could not be reached. Check your connection and reopen the page.';
+    return;
+  }
+  if (store.signIn) { clearTimeout(slow); store = await signedIn(store); }
   const { watch } = store;
   store.watch = (list, show, fail) => watch(list, rows => { clearTimeout(slow); show(rows); }, fail);
   $('where').textContent = store.where === 'claude'
     ? 'Saved to your Claude account, on every device you sign in to.'
+    : store.where === 'account' ? 'Saved to your account, on every device you sign in to.'
     : 'Saved in this browser only.';
+  if (store.signOut) $('move').after(el('button', { type: 'button', onclick: store.signOut }, 'Sign out'));
   $('move').hidden = false;
   $('move').onclick = () => openMove(store);
   run(store, () => { clearTimeout(slow); status.textContent = 'Your data could not be loaded. Reopen the page.'; });

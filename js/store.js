@@ -1,6 +1,6 @@
-// Saving. Opened in Claude, data goes to the page's own database and follows your
-// account to every device. Opened anywhere else, such as GitHub Pages, it stays in
-// this browser. No balances, names or tasks are ever written in these files.
+// Saving. Opened in Claude, data goes to the page's own database. On GitHub Pages it goes to
+// your Supabase account after you sign in, or stays in this browser if js/config.js is empty.
+// No balances, names or tasks are ever written in these files.
 const LISTS = ['debts', 'dates', 'activities', 'days', 'money'];
 
 const Store = (() => {
@@ -32,7 +32,7 @@ const Store = (() => {
   };
 
   // ---- in Claude ----
-  const account = db => {
+  const claude = db => {
     const doc = (list, id) => db.doc(list + '/' + id);
     const out = snap => snap.docs.map(d => ({ ...d.data(), id: d.id }));
     return {
@@ -49,10 +49,74 @@ const Store = (() => {
     };
   };
 
-  // The place to save, or null when Claude can't open it (signed out).
+  // ---- in your Supabase account ----
+  const cloud = sb => {
+    const have = {}, shows = {}; // what is on screen, and who to tell when it changes
+    let writing = 0;
+    const tell = list => shows[list]?.forEach(show => show(Object.entries(have[list]).map(([id, d]) => ({ ...d, id }))));
+    const ask = async request => { const { data, error } = await request; if (error) throw error; return data; };
+    const fetchAll = async list => {
+      const all = {};
+      for (let from = 0; ; from += 1000) { // the API hands out at most 1000 rows at a time
+        const rows = await ask(sb.from('items').select('id,data').eq('list', list).order('id').range(from, from + 999));
+        for (const r of rows) all[r.id] = r.data;
+        if (rows.length < 1000) return all;
+      }
+    };
+    // Shows a change at once, saves it, and goes back to what is saved if that fails.
+    const change = (list, edit, request) => {
+      const before = have[list];
+      have[list] = edit({ ...before }); tell(list); writing++;
+      return queue(async () => {
+        try { await ask(request()); }
+        catch (e) { have[list] = before; tell(list); setTimeout(refresh); throw e; }
+        finally { writing--; }
+      });
+    };
+    const refresh = () => queue(async () => {
+      for (const list of Object.keys(shows)) {
+        const all = await fetchAll(list);
+        if (!writing && JSON.stringify(all) !== JSON.stringify(have[list])) { have[list] = all; tell(list); }
+      }
+    }).catch(() => {});
+    // Picks up what you changed on another device.
+    const look = () => { if (document.visibilityState === 'visible') refresh(); };
+    document.addEventListener('visibilitychange', look); addEventListener('online', look); setInterval(look, 60000);
+    return {
+      where: 'account',
+      signOut: async () => { await sb.auth.signOut(); location.reload(); },
+      watch: async (list, show, fail) => {
+        try { have[list] ||= await fetchAll(list); (shows[list] ||= []).push(show); tell(list); } catch (e) { fail?.(e); }
+      },
+      all: async list => Object.entries(await fetchAll(list)).map(([id, d]) => ({ ...d, id })),
+      get: (list, id) => queue(async () => (await ask(sb.from('items').select('data').eq('list', list).eq('id', id).maybeSingle()))?.data),
+      set: (list, id, data) => change(list, all => ({ ...all, [id]: data }), () => sb.from('items').upsert({ list, id, data }, { onConflict: 'owner,list,id' })),
+      merge: (list, id, data) => change(list, all => ({ ...all, [id]: blend(all[id] || {}, data) }), () => sb.rpc('merge_item', { p_list: list, p_id: id, p_data: data })),
+      remove: (list, id) => change(list, ({ [id]: _, ...rest }) => rest, () => sb.from('items').delete().eq('list', list).eq('id', id))
+    };
+  };
+
+  // Signed in already, or a place that only offers signIn() until you are.
+  const account = async () => {
+    await new Promise((ok, no) => document.head.append(Object.assign(document.createElement('script'), { src: 'lib/supabase.js?v=5', onload: ok, onerror: no })));
+    const sb = window.supabase.createClient(ACCOUNT.url, ACCOUNT.key);
+    const { data } = await sb.auth.getSession();
+    if (data.session) return cloud(sb);
+    return { where: 'signed out', signIn: async (email, password) => {
+      const { error } = await sb.auth.signInWithPassword({ email, password });
+      if (error) throw error;
+      const store = cloud(sb);
+      // The first time, what this browser already had moves into the account.
+      const mine = LISTS.flatMap(list => rows(list).map(({ id, ...d }) => [list, id, d]));
+      if (mine.length && !(await Promise.all(LISTS.map(store.all))).flat().length) for (const [list, id, d] of mine) await store.set(list, id, d);
+      return store;
+    } };
+  };
+
+  // The place to save, or null when it can't be reached.
   const ready = (async () => {
-    if (!inClaude()) return browser;
-    try { const db = await window.claude.use('db'); return db ? account(db) : null; } catch { return null; }
+    if (!inClaude()) return ACCOUNT.url ? account().catch(() => null) : browser;
+    try { const db = await window.claude.use('db'); return db ? claude(db) : null; } catch { return null; }
   })();
   return { ready };
 })();
