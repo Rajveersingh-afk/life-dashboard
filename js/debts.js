@@ -86,7 +86,7 @@ function drawDates() {
   const list = [...dates].sort((a, b) => (a.date < b.date ? -1 : 1));
   fill($('dates'), list.length ? list.map(d => {
     const n = between(now(), d.date);
-    return el('button', { type: 'button', class: 'row date', onclick: () => editDate(d.id) },
+    return el('button', { type: 'button', class: 'row date' + (n <= 3 ? ' soon' : ''), onclick: () => editDate(d.id) },
       el('span', {}, el('b', {}, n === 0 ? 'Now' : String(Math.abs(n))),
         el('small', {}, n === 0 ? 'today' : (Math.abs(n) === 1 ? 'day' : 'days') + (n < 0 ? ' ago' : ''))),
       el('span', {}, el('span', { class: 'name' }, d.name),

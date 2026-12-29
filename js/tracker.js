@@ -114,14 +114,14 @@ function drawMonth() {
   const cells = Array.from({ length }, (_, i) => {
     const date = month + '-' + String(i + 1).padStart(2, '0'), later = date > today, s = scoreOn(date);
     if (!later) { got += s.got; of += s.of; full += s.full; }
-    const level = el('i');
-    level.style.height = (s.of ? 100 * s.got / s.of : 0) + '%';
+    const level = !later && s.got > 0 && el('i');
+    if (level) level.style.height = 100 * s.got / s.of + '%';
     const cell = el('button', {
       type: 'button', id: 'day-' + date, disabled: later, onclick: () => { shown = date; draw(); },
-      class: 'cell' + (s.goals ? '' : ' none') + (date === today ? ' now' : '') + (date === shown ? ' shown' : ''),
+      class: 'cell' + (!s.goals ? ' none' : s.full ? ' full' : '') + (date === today ? ' now' : '') + (date === shown ? ' shown' : ''),
       'aria-label': say(date, { weekday: 'long', month: 'long', day: 'numeric' }) + (s.goals ? `, ${s.got} of ${s.of} points` : ''),
       'aria-current': date === shown && 'date'
-    }, !later && level, el('span', {}, String(i + 1)));
+    }, level, el('span', {}, String(i + 1)));
     if (!i) cell.style.gridColumnStart = (day(first).getDay() + 6) % 7 + 1;
     return cell;
   });

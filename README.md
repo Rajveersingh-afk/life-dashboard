@@ -15,7 +15,7 @@ js/store.js       saving and loading
 js/ui.js          pieces both pages share: forms, the Undo message, moving data
 js/debts.js       debts page
 js/tracker.js     tracker page: goals, points, streaks, month
-img/              border and icons
+img/              panel border, grid floor and icons
 ```
 
 ## Where the data is
