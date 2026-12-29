@@ -1,37 +1,34 @@
-// The tracker page: daily goals, points, streaks and the month.
+// The tracker page: the two graphs, daily tasks marked 1 or 0, the month, and the money log.
 //
-// A goal looks like {name, order, plan: [{from: '2026-12-29', points: 10, days: [1,2,3,4,5]}]}.
-// days are 0 for Sunday to 6 for Saturday. Changing the points or days adds a new entry
-// to the plan from today on, so old scores never change.
-// A day looks like {date, done: {goalId: true}}.
-let store, goals, days;
-let today = now(), shown = today, month = today.slice(0, 7);
+// A task looks like {name, order, plan: [{from: '2026-12-29', days: [0,1,2,3,4,5,6]}]}.
+// days are 0 for Sunday to 6 for Saturday. Changing the days adds a new entry to the plan
+// from today on, so old scores never change. Every task is worth 1 when done, 0 when not.
+// A day looks like {date, done: {taskId: true}}.
+let store, tasks, days, entries, debts;
+let today = now(), shown = today, month = today.slice(0, 7), moneyMonth = month;
+let peekDay = null, peekMonth = null; // what the pointer is over in a graph
 const saving = new Map(); // ticks on their way to being saved, so the page never flickers back
 
+const EVERY_DAY = [0, 1, 2, 3, 4, 5, 6];
 const WEEK = [[1, 'Mon'], [2, 'Tue'], [3, 'Wed'], [4, 'Thu'], [5, 'Fri'], [6, 'Sat'], [0, 'Sun']];
-const latest = g => g.plan[g.plan.length - 1];
-const active = () => goals.filter(g => latest(g).days.length);
+const latest = t => t.plan[t.plan.length - 1];
+const active = () => tasks.filter(t => latest(t).days.length);
+const listed = names => names.length < 2 ? names.join('') : names.slice(0, -1).join(', ') + ' and ' + names.at(-1);
 
 // ---- keeping score ----
-function planOn(g, date, weekday = day(date).getDay()) {
+function planOn(t, date, weekday = day(date).getDay()) {
   let plan = null;
-  for (const p of g.plan) if (p.from <= date) plan = p;
+  for (const p of t.plan) if (p.from <= date) plan = p;
   return plan?.days.includes(weekday) ? plan : null;
 }
-const did = (g, date) => saving.get(date + ' ' + g.id) ?? !!days[date]?.done?.[g.id];
+const did = (t, date) => saving.get(date + ' ' + t.id) ?? !!days[date]?.done?.[t.id];
 
 function scoreOn(date) {
-  const s = { got: 0, of: 0, goals: 0, done: 0 }, weekday = day(date).getDay();
-  for (const g of goals) {
-    const plan = planOn(g, date, weekday);
-    if (!plan) continue;
-    s.goals++; s.of += plan.points;
-    if (did(g, date)) { s.done++; s.got += plan.points; }
-  }
-  s.full = s.goals > 0 && s.done === s.goals;
-  return s;
+  const weekday = day(date).getDay(), planned = tasks.filter(t => planOn(t, date, weekday));
+  const done = planned.filter(t => did(t, date));
+  return { got: done.length, of: planned.length, done, full: planned.length > 0 && done.length === planned.length };
 }
-const firstDay = () => goals.map(g => g.plan[0].from).sort()[0];
+const firstDay = () => tasks.map(t => t.plan[0].from).sort()[0];
 
 // Days in a row with everything done. Days with nothing planned don't count either way,
 // and today can't break the streak until it's over.
@@ -41,69 +38,110 @@ function record() {
     const s = scoreOn(d);
     points += s.got;
     if (s.full) streak++;
-    else if (s.goals && d !== today) streak = 0;
+    else if (s.of && d !== today) streak = 0;
   }
   return { streak, points };
 }
-// Times in a row one goal was done, up to a day
-function run(g, date) {
+// Times in a row one task was done, up to a day
+function run(t, date) {
   let n = 0;
-  for (let d = date; d >= g.plan[0].from; d = shift(d, -1)) {
-    if (!planOn(g, d)) continue;
-    if (did(g, d)) n++;
+  for (let d = date; d >= t.plan[0].from; d = shift(d, -1)) {
+    if (!planOn(t, d)) continue;
+    if (did(t, d)) n++;
     else if (d !== today) break;
   }
   return n;
 }
 const monday = date => shift(date, -((day(date).getDay() + 6) % 7));
 
+// ---- adding up money ----
+const moveMonth = (m, n) => { const d = day(m + '-01'); d.setMonth(d.getMonth() + n); return iso(d).slice(0, 7); };
+function sumOf(m) {
+  const s = { in: 0, out: 0, debt: 0 };
+  for (const e of entries) if (e.date?.startsWith(m) && e.kind in s) s[e.kind] += e.amount || 0;
+  return s;
+}
+
 // ---- drawing ----
 function draw() {
-  if (!goals || !days) return;
+  if (!tasks || !days || !entries || !debts) return;
   const focus = document.activeElement?.id;
-  drawScore(); drawDay(); drawMonth();
+  drawScore(); drawMoney(); drawDay(); drawMonth();
   if (focus && document.activeElement?.id !== focus) $(focus)?.focus({ preventScroll: true });
 }
 
 function drawScore() {
   const s = scoreOn(today), r = record();
-  $('score').textContent = s.goals ? `${s.got} / ${s.of}` : String(s.got);
+  $('score').textContent = `${s.got} / ${s.of}`;
   $('streak').textContent = plural(r.streak, 'day');
   $('points').textContent = r.points.toLocaleString('en-CA');
   let got = 0, of = 0;
   for (let i = 0, d = monday(today); i < 7; i++, d = shift(d, 1)) { const x = scoreOn(d); got += x.got; of += x.of; }
   $('week').textContent = `${got} / ${of}`;
-  $('status').textContent = !active().length ? 'Add your first activity to start keeping score.'
-    : s.full ? 'Everything done today.'
-    : s.goals ? plural(s.goals - s.done, 'goal') + ' left today.' : 'Nothing planned today.';
+  daysGraph($('days-graph'), { today, first: firstDay(), shown, scoreOn, onPick: goTo, onPeek: d => { peekDay = d; drawStatus(); } });
+  drawStatus();
+}
+
+function drawStatus() {
+  const s = peekDay && scoreOn(peekDay);
+  $('status').textContent = s ? `${say(peekDay, { weekday: 'short', month: 'short', day: 'numeric' })}: ` +
+      (s.got ? `${listed(s.done.map(t => t.name))} done.` : s.of ? 'nothing done.' : 'nothing planned.')
+    : !active().length ? 'Tap + to add your first task.'
+    : scoreOn(today).full ? 'Everything done today.' : '';
+}
+
+function drawMoney() {
+  const now = today.slice(0, 7), first = entries.map(e => e.date.slice(0, 7)).sort()[0] || now;
+  const start = first > moveMonth(now, -5) ? (first < now ? first : now) : moveMonth(now, -5);
+  const months = Array.from({ length: 6 }, (_, i) => moveMonth(start, i));
+  moneyGraph($('money-graph'), {
+    months, sums: months.map(sumOf), shown: moneyMonth, current: now,
+    onPick: m => { moneyMonth = m; draw(); }, onPeek: m => { peekMonth = m; drawSums(); }
+  });
+  drawSums();
+  $('log-name').textContent = 'Money in ' + say(moneyMonth + '-01', { month: 'long' });
+  const list = entries.filter(e => e.date.startsWith(moneyMonth)).sort((a, b) => (a.date + a.id < b.date + b.id ? 1 : -1));
+  const kinds = { in: 'Money in', out: 'Money out', debt: 'Debt payment' };
+  fill($('log'), list.length ? list.map(e => el('button', { type: 'button', class: 'row line', id: 'line-' + e.id, onclick: () => editMoney(store, debts, e) },
+    el('span', { class: 'top' }, el('span', { class: 'key ' + e.kind }, e.name || e.note || kinds[e.kind]), el('b', {}, (e.kind === 'in' ? '+' : '−') + money(e.amount))),
+    el('small', {}, say(e.date, { weekday: 'short', month: 'short', day: 'numeric' }) + (e.name && e.note ? '. ' + e.note : ''))))
+    : el('p', { class: 'empty' }, 'Nothing logged this month.'));
+}
+
+function drawSums() {
+  const m = peekMonth || moneyMonth, s = sumOf(m), left = s.in - s.out - s.debt;
+  $('left-name').textContent = (left < 0 ? 'Overspent in ' : 'Left in ') + say(m + '-01', { month: 'long' });
+  $('left').textContent = money(Math.abs(left));
+  $('sum-in').textContent = money(s.in);
+  $('sum-out').textContent = money(s.out);
+  $('sum-debt').textContent = money(s.debt);
 }
 
 const dayList = list => list.length === 7 ? 'Every day'
   : String([...list].sort()) === '1,2,3,4,5' ? 'Weekdays'
   : String([...list].sort()) === '0,6' ? 'Weekends'
   : WEEK.filter(([n]) => list.includes(n)).map(([, name]) => name).join(', ');
+const editButton = t => el('button', { type: 'button', class: 'edit', id: 'edit-' + t.id, 'aria-label': 'Edit ' + t.name, onclick: () => editTask(t.id) }, 'Edit');
 
 function drawDay() {
   const ago = between(shown, today), s = scoreOn(shown);
   $('day-name').textContent = say(shown, { weekday: 'long', month: 'short', day: 'numeric' });
-  $('day-score').textContent = (ago === 0 ? 'Today' : ago === 1 ? 'Yesterday' : ago + ' days ago') + (s.goals ? `. ${s.got} of ${s.of} points` : '');
+  $('day-score').textContent = (ago === 0 ? 'Today' : ago === 1 ? 'Yesterday' : ago + ' days ago') + (s.of ? `. ${s.got} of ${s.of}` : '');
   $('day-today').hidden = ago === 0;
   $('day-next').disabled = ago === 0;
 
-  const planned = goals.filter(g => planOn(g, shown));
-  fill($('goals'), planned.length ? planned.map(g => {
-    const on = did(g, shown), n = run(g, shown), points = planOn(g, shown).points;
-    return el('div', { class: 'goal' },
-      el('button', { type: 'button', class: 'tick', id: 'tick-' + g.id, 'aria-pressed': String(on), onclick: () => toggle(g, shown) },
-        el('span', { class: 'box' }),
-        el('span', {}, g.name, el('small', {}, plural(points, 'point') + (n > 1 ? `. ${n} in a row` : '')))),
-      latest(g).days.length > 0 && el('button', { type: 'button', class: 'edit', id: 'edit-' + g.id, 'aria-label': 'Edit ' + g.name, onclick: () => editGoal(g.id) }, 'Edit'));
-  }) : el('p', { class: 'empty' }, active().length ? 'Nothing planned for this day.' : 'No activities yet. Add the things you want to do every day or on set days.'));
+  const planned = tasks.filter(t => planOn(t, shown));
+  fill($('tasks'), planned.length ? planned.map(t => {
+    const n = run(t, shown);
+    return el('div', { class: 'task' },
+      el('button', { type: 'button', class: 'tick', id: 'tick-' + t.id, 'aria-pressed': String(did(t, shown)), onclick: () => toggle(t, shown) },
+        el('span', { class: 'box' }), el('span', {}, t.name, n > 1 && el('small', {}, `${n} in a row`))),
+      latest(t).days.length > 0 && editButton(t));
+  }) : el('p', { class: 'empty' }, active().length ? 'Nothing planned for this day.' : 'No tasks yet.'));
 
-  const rest = active().filter(g => !planned.includes(g));
-  fill($('other'), rest.length ? [el('h3', {}, 'On other days'), ...rest.map(g => el('div', { class: 'rest' },
-    el('span', {}, g.name, ' ', el('small', {}, dayList(latest(g).days))),
-    el('button', { type: 'button', class: 'edit', id: 'edit-' + g.id, 'aria-label': 'Edit ' + g.name, onclick: () => editGoal(g.id) }, 'Edit')))] : []);
+  const rest = active().filter(t => !planned.includes(t));
+  fill($('other'), rest.length ? [el('h3', {}, 'On other days'), ...rest.map(t => el('div', { class: 'rest' },
+    el('span', {}, t.name, ' ', el('small', {}, dayList(latest(t).days))), editButton(t)))] : []);
 }
 
 function drawMonth() {
@@ -111,112 +149,116 @@ function drawMonth() {
   $('month-name').textContent = say(first, { month: 'long', year: 'numeric' });
   $('month-next').disabled = month >= today.slice(0, 7);
   let got = 0, of = 0, full = 0;
-  const cells = Array.from({ length }, (_, i) => {
+  fill($('month'), Array.from({ length }, (_, i) => {
     const date = month + '-' + String(i + 1).padStart(2, '0'), later = date > today, s = scoreOn(date);
     if (!later) { got += s.got; of += s.of; full += s.full; }
     const level = !later && s.got > 0 && el('i');
     if (level) level.style.height = 100 * s.got / s.of + '%';
     const cell = el('button', {
       type: 'button', id: 'day-' + date, disabled: later, onclick: () => { shown = date; draw(); },
-      class: 'cell' + (!s.goals ? ' none' : s.full ? ' full' : '') + (date === today ? ' now' : '') + (date === shown ? ' shown' : ''),
-      'aria-label': say(date, { weekday: 'long', month: 'long', day: 'numeric' }) + (s.goals ? `, ${s.got} of ${s.of} points` : ''),
+      class: 'cell' + (!s.of ? ' none' : s.full ? ' full' : '') + (date === today ? ' now' : '') + (date === shown ? ' shown' : ''),
+      'aria-label': say(date, { weekday: 'long', month: 'long', day: 'numeric' }) + (s.of ? `, ${s.got} of ${s.of}` : ''),
       'aria-current': date === shown && 'date'
     }, level, el('span', {}, String(i + 1)));
     if (!i) cell.style.gridColumnStart = (day(first).getDay() + 6) % 7 + 1;
     return cell;
-  });
-  fill($('month'), cells);
-  $('month-score').textContent = of ? `${plural(full, 'full day')}. ${got} of ${of} points` : 'No scores this month';
+  }));
+  $('month-score').textContent = of ? `${plural(full, 'full day')}. ${got} of ${of}` : 'No scores this month';
 }
 
 // ---- changing things ----
-async function toggle(g, date) {
-  const key = date + ' ' + g.id, on = !did(g, date);
+function goTo(date) { shown = date; month = date.slice(0, 7); draw(); }
+
+async function toggle(t, date) {
+  const key = date + ' ' + t.id, on = !did(t, date);
   saving.set(key, on); draw();
-  try { await store.merge('days', date, { date, done: { [g.id]: on } }); }
+  try { await store.merge('days', date, { date, done: { [t.id]: on } }); }
   catch { toast(NOT_SAVED); }
   if (saving.get(key) === on) { saving.delete(key); draw(); }
 }
 
-function editGoal(id) {
-  const g = id && goals.find(x => x.id === id);
-  if (id && !g) return;
-  const plan = g ? latest(g) : { points: 10, days: [0, 1, 2, 3, 4, 5, 6] };
-  const from = g ? today : shown;
-  const tickDays = list => WEEK.forEach(([n]) => { $('goal-day-' + n).checked = list.includes(n); });
+function editTask(id) {
+  const t = id && tasks.find(x => x.id === id);
+  if (id && !t) return;
+  const plan = t ? latest(t) : { days: EVERY_DAY }, from = t ? today : shown;
+  const tickDays = list => WEEK.forEach(([n]) => { $('task-day-' + n).checked = list.includes(n); });
   const preset = (name, list) => el('button', { type: 'button', class: 'link', onclick: () => tickDays(list) }, name);
-  const mates = active(), at = mates.indexOf(g);
+  const mates = active(), at = mates.indexOf(t);
   openForm({
-    title: g ? g.name : 'Add an activity',
-    keep: { kind: 'goal', id },
+    title: t ? t.name : 'New task',
+    keep: { kind: 'task', id },
     body: [
-      field('goal-name', 'Name', { value: g?.name, maxlength: 60 }),
-      field('goal-points', 'Points', { value: plan.points, inputmode: 'numeric' }, 'Give the ones that matter most more points.'),
+      field('task-name', 'Name', { value: t?.name, maxlength: 60 }),
       el('fieldset', {}, el('legend', {}, 'Days'),
         el('div', { class: 'chips week' }, ...WEEK.map(([n, name]) => el('label', { class: 'chip' },
-          el('input', { type: 'checkbox', id: 'goal-day-' + n, checked: plan.days.includes(n) }), el('span', {}, name)))),
-        el('div', { class: 'presets' }, preset('Every day', [0, 1, 2, 3, 4, 5, 6]), preset('Weekdays', [1, 2, 3, 4, 5]), preset('Weekends', [0, 6]))),
-      el('p', { class: 'hint' }, g ? 'New points and days count from today. Past scores stay as they are.'
-        : from === today ? 'It counts from today.' : 'It counts from ' + say(from, { weekday: 'long', month: 'long', day: 'numeric' }) + '.')
+          el('input', { type: 'checkbox', id: 'task-day-' + n, checked: plan.days.includes(n) }), el('span', {}, name)))),
+        el('div', { class: 'presets' }, preset('Every day', EVERY_DAY), preset('Weekdays', [1, 2, 3, 4, 5]), preset('Weekends', [0, 6]))),
+      el('p', { class: 'hint' }, t ? 'New days count from today. Past scores stay as they are.'
+        : 'Done is 1, not done is 0. ' + (from === today ? 'It counts from today.' : 'It counts from ' + say(from, { weekday: 'long', month: 'long', day: 'numeric' }) + '.'))
     ],
-    extra: g && [
-      at > 0 && el('button', { type: 'button', onclick: () => moveUp(g, mates[at - 1]) }, 'Move up'),
-      el('button', { type: 'button', onclick: () => removeGoal(g) }, 'Remove')].filter(Boolean),
+    extra: t && [
+      at > 0 && el('button', { type: 'button', onclick: () => moveUp(t, mates[at - 1]) }, 'Move up'),
+      el('button', { type: 'button', onclick: () => removeTask(t) }, 'Remove')].filter(Boolean),
     save: async () => {
-      const name = $('goal-name').value.trim(), points = Number($('goal-points').value.trim() || NaN);
-      const list = WEEK.map(([n]) => n).filter(n => $('goal-day-' + n).checked).sort();
-      if (!name) return 'Give the activity a name.';
-      if (!Number.isInteger(points) || points < 1 || points > 1000) return 'Points must be a whole number from 1 to 1000.';
+      const name = $('task-name').value.trim();
+      const list = WEEK.map(([n]) => n).filter(n => $('task-day-' + n).checked).sort();
+      if (!name) return 'Give it a name.';
       if (!list.length) return 'Pick at least one day.';
-      if (!g) { await store.set('activities', 'g' + Date.now(), { name, order: Date.now(), plan: [{ from, points, days: list }] }); return; }
-      const same = points === plan.points && String(list) === String([...plan.days].sort());
-      await store.merge('activities', g.id, same ? { name } : { name, plan: [...g.plan.filter(p => p.from < today), { from: today, points, days: list }] });
+      if (!t) { await store.set('activities', 't' + Date.now(), { name, order: Date.now(), plan: [{ from, days: list }] }); return; }
+      const same = String(list) === String([...plan.days].sort());
+      await store.merge('activities', t.id, same ? { name } : { name, plan: [...t.plan.filter(p => p.from < today), { from: today, days: list }] });
     }
   });
 }
 
-async function moveUp(g, above) {
+async function moveUp(t, above) {
   try {
-    await store.merge('activities', g.id, { order: above.order });
-    await store.merge('activities', above.id, { order: g.order });
+    await store.merge('activities', t.id, { order: above.order });
+    await store.merge('activities', above.id, { order: t.order });
     closeForm();
   } catch { problem(NOT_SAVED); }
 }
 
-// Past days keep their scores. A goal that only started today goes completely.
-async function removeGoal(g) {
-  const { id, ...before } = g, past = g.plan.filter(p => p.from < today);
+// Past days keep their scores. A task that only started today goes completely.
+async function removeTask(t) {
+  const { id, ...before } = t, past = t.plan.filter(p => p.from < today);
   try {
-    if (past.length) await store.merge('activities', id, { plan: [...past, { from: today, points: latest(g).points, days: [] }] });
+    if (past.length) await store.merge('activities', id, { plan: [...past, { from: today, days: [] }] });
     else await store.remove('activities', id);
     closeForm();
-    toast(`${g.name} removed. Past scores stay.`, () => store.set('activities', id, before));
+    toast(`${t.name} removed. Past scores stay.`, () => store.set('activities', id, before));
   } catch { problem(NOT_SAVED); }
 }
 
 start((place, failed) => {
   store = place;
   const show = () => {
-    if (!goals || !days) return;
+    if (!tasks || !days || !entries || !debts) return;
     wake(); draw();
-    putBack(k => k.kind === 'goal' && editGoal(k.id));
+    putBack(k => k.kind === 'task' ? editTask(k.id)
+      : k.kind === 'money' && (!k.id || entries.some(e => e.id === k.id)) && editMoney(store, debts, entries.find(e => e.id === k.id)));
   };
-  store.watch('activities', rows => {
-    goals = rows.filter(g => g.plan?.length).sort((a, b) => (a.order || 0) - (b.order || 0)); show();
-  }, failed);
+  store.watch('activities', rows => { tasks = rows.filter(t => t.plan?.length).sort((a, b) => (a.order || 0) - (b.order || 0)); show(); }, failed);
   store.watch('days', rows => { days = Object.fromEntries(rows.map(d => [d.id, d])); show(); }, failed);
+  store.watch('money', rows => { entries = rows.filter(e => /^\d{4}-\d\d-\d\d$/.test(e.date)); show(); }, failed);
+  store.watch('debts', rows => { debts = rows; show(); }, failed);
 
-  const go = date => { shown = date; month = date.slice(0, 7); draw(); };
-  const goMonth = n => { const d = day(month + '-01'); d.setMonth(d.getMonth() + n); month = iso(d).slice(0, 7); draw(); };
-  $('day-back').onclick = () => go(shift(shown, -1));
-  $('day-next').onclick = () => go(shift(shown, 1));
-  $('day-today').onclick = () => go(today);
-  $('month-back').onclick = () => goMonth(-1);
-  $('month-next').onclick = () => goMonth(1);
-  $('add-goal').onclick = () => editGoal();
+  $('day-back').onclick = () => goTo(shift(shown, -1));
+  $('day-next').onclick = () => goTo(shift(shown, 1));
+  $('day-today').onclick = () => goTo(today);
+  $('month-back').onclick = () => { month = moveMonth(month, -1); draw(); };
+  $('month-next').onclick = () => { month = moveMonth(month, 1); draw(); };
+  $('add-task').onclick = () => editTask();
+  $('add-money').onclick = () => editMoney(store, debts);
+  addEventListener('resize', () => { if (tasks && days) drawScore(); });
 
   // Left open past midnight, the page moves on to the new day.
-  const newDay = () => { if (today === now()) return; const was = today; today = now(); if (shown === was) go(today); else draw(); };
+  const newDay = () => {
+    if (today === now()) return;
+    const was = today; today = now();
+    if (moneyMonth === was.slice(0, 7)) moneyMonth = today.slice(0, 7);
+    if (shown === was) goTo(today); else draw();
+  };
   setInterval(newDay, 30000);
   document.addEventListener('visibilitychange', newDay);
 });

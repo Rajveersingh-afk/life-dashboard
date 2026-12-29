@@ -16,7 +16,7 @@ const el = (tag, props = {}, ...kids) => {
 const fill = (node, ...kids) => node.replaceChildren(...kids.flat().filter(Boolean));
 const plural = (n, word, many = word + 's') => n.toLocaleString('en-CA') + ' ' + (n === 1 ? word : many);
 
-const money = n => '$' + Math.round(n).toLocaleString('en-CA');
+const money = n => (n < 0 ? '−$' : '$') + Math.abs(Math.round(n)).toLocaleString('en-CA');
 // '' is null, '$1,214.50' is 1214.5, anything else is NaN
 const amount = text => {
   const t = text.replace(/[$,\s]/g, '');
@@ -97,8 +97,11 @@ function putBack(reopen) {
 }
 
 // ---- moving data to another device or site ----
-async function openMove(store) {
+// just: only the loading half, for a page that is still empty
+function openMove(store, just) {
   const box = field('move-text', 'Paste copied data here', { rows: 4, spellcheck: 'false' });
+  // Pasting is enough: it loads right away.
+  box.lastChild.onpaste = () => setTimeout(() => $('form').firstElementChild.requestSubmit());
   const copy = el('button', { type: 'button', class: 'wide', onclick: async () => {
     let text;
     try {
@@ -110,8 +113,8 @@ async function openMove(store) {
     catch { $('move-text').value = text; $('move-text').select(); problem('Copying was blocked. Copy the text in the box instead.'); }
   } }, 'Copy my data');
   openForm({
-    title: 'Move my data',
-    body: [
+    title: just ? 'Load my data' : 'Move my data',
+    body: just ? [box] : [
       el('p', {}, 'Copy everything here, then open this page on the other device or site and paste it there. Keep the copy private: it holds your balances.'),
       copy, box
     ],

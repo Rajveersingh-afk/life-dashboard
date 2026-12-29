@@ -4,12 +4,12 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Daily tracker</title>
-<meta name="claude:search" content="A daily goals tracker, black with thin blood-red lines of light and a grid floor. Tick off each goal for points, see today's score, your streak and this week, and look back over a month calendar where each day fills with red as you score. You can add, edit and remove goals, and set the days and points for each. A habit tracker.">
+<meta name="claude:search" content="A daily tracker, black with thin blood-red lines of light. Mark each task done or not, 1 or 0. Two graphs at the top show your score day by day, and money in, money out and debt payments by month. Below are today's tasks, a money log and a month calendar. A habit tracker with a simple budget.">
 <meta name="robots" content="noindex">
 <link rel="icon" href="img/icon.svg">
 <link rel="apple-touch-icon" href="img/icon-180.png">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Oxanium:wght@300..600&display=swap">
-<link rel="stylesheet" href="css/style.css?v=3">
+<link rel="stylesheet" href="css/style.css?v=4">
 </head>
 <body>
 <nav>
@@ -17,28 +17,47 @@
   <a href="tracker.html" aria-current="page">Tracker</a>
 </nav>
 
-<header class="hero">
-  <h1><span>Points today</span> <b id="score">…</b></h1>
-  <div class="split">
-    <p>Streak <b id="streak">…</b></p>
-    <p>This week <b id="week">…</b></p>
-    <p>All time <b id="points">…</b></p>
+<header class="hero graphs">
+  <div class="graph">
+    <h1><span>Done today</span> <b id="score">…</b></h1>
+    <div class="plot" id="days-graph"></div>
+    <div class="split">
+      <p>Streak <b id="streak">…</b></p>
+      <p>This week <b id="week">…</b></p>
+      <p>All time <b id="points">…</b></p>
+    </div>
+  </div>
+  <div class="graph">
+    <button type="button" class="plus" id="add-money" aria-label="Log money" data-wait disabled>+</button>
+    <h2><span id="left-name">Left this month</span> <b id="left">…</b></h2>
+    <div class="plot" id="money-graph"></div>
+    <div class="split">
+      <p><span class="key in">In</span> <b id="sum-in">…</b></p>
+      <p><span class="key out">Out</span> <b id="sum-out">…</b></p>
+      <p><span class="key debt">Debt paid</span> <b id="sum-debt">…</b></p>
+    </div>
   </div>
   <p id="status" role="status"></p>
 </header>
 
 <main>
-  <section class="frame">
-    <div class="step">
-      <button type="button" id="day-back" data-wait disabled aria-label="Previous day">‹</button>
-      <h2 id="day-name">Today</h2>
-      <button type="button" id="day-next" aria-label="Next day">›</button>
-    </div>
-    <p class="under"><span id="day-score"></span> <button type="button" id="day-today" class="link" hidden>Back to today</button></p>
-    <div id="goals"></div>
-    <button type="button" class="wide" id="add-goal" data-wait disabled>Add an activity</button>
-    <div id="other"></div>
-  </section>
+  <div class="column">
+    <section class="frame">
+      <div class="step">
+        <button type="button" id="day-back" data-wait disabled aria-label="Previous day">‹</button>
+        <h2 id="day-name">Today</h2>
+        <button type="button" id="day-next" aria-label="Next day">›</button>
+      </div>
+      <p class="under"><span id="day-score"></span> <button type="button" id="day-today" class="link" hidden>Back to today</button></p>
+      <div id="tasks"></div>
+      <button type="button" class="wide plus" id="add-task" aria-label="Add a task" data-wait disabled>+</button>
+      <div id="other"></div>
+    </section>
+    <section class="frame">
+      <h2 id="log-name">Money</h2>
+      <div id="log"></div>
+    </section>
+  </div>
   <section class="frame">
     <div class="step">
       <button type="button" id="month-back" data-wait disabled aria-label="Previous month">‹</button>
@@ -71,8 +90,10 @@
 </dialog>
 <div id="toast" role="status" hidden></div>
 
-<script src="js/store.js?v=3"></script>
-<script src="js/ui.js?v=3"></script>
-<script src="js/tracker.js?v=3"></script>
+<script src="js/store.js?v=4"></script>
+<script src="js/ui.js?v=4"></script>
+<script src="js/money.js?v=4"></script>
+<script src="js/graphs.js?v=4"></script>
+<script src="js/tracker.js?v=4"></script>
 </body>
 </html>

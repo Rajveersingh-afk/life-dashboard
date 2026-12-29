@@ -15,13 +15,13 @@ function drawDebts() {
   const missing = debts.length - known.length;
   $('status').textContent = [
     paid >= 1 && money(paid) + ' paid off so far.',
-    missing && plural(missing, 'debt') + (missing === 1 ? ' still needs' : ' still need') + ' an amount.',
-    !debts.length && store.where === 'browser' && 'Used this somewhere else? Bring it over with "Move my data" at the bottom.'
+    missing && plural(missing, 'debt') + (missing === 1 ? ' still needs' : ' still need') + ' an amount.'
   ].filter(Boolean).join(' ');
 
   // Paid-off debts drop to the bottom of their list.
   const order = (a, b) => (a.owed === 0) - (b.owed === 0) || (a.order || 0) - (b.order || 0);
-  fill($('mine'), mine.length ? mine.sort(order).map(debtRow) : el('p', { class: 'empty' }, 'No debts here yet.'));
+  fill($('mine'), mine.length ? mine.sort(order).map(debtRow) : el('p', { class: 'empty' }, 'No debts here yet.'),
+    !debts.length && store.where === 'browser' && el('button', { type: 'button', class: 'wide main', onclick: () => openMove(store, true) }, 'Load my data'));
   fill($('parents'), parents.length ? parents.sort(order).map(debtRow) : el('p', { class: 'empty' }, 'No debts here yet.'));
 }
 
@@ -60,19 +60,14 @@ function editDebt(id, group = 'mine') {
       if (Number.isNaN(paid) || Number.isNaN(set)) return 'Use numbers only, like 305 or 305.50.';
       if (paid != null && set != null) return 'Fill in one amount, not both.';
       if (!name) return 'Give the debt a name.';
-      // Start from the balance saved right now, in case another device changed it.
-      const before = d && await store.get('debts', d.id);
-      if (d && !before) return 'This debt was removed on another device.';
-      if (paid > before?.owed) return `Only ${money(before.owed)} is left on this one.`;
       const data = { name, note: $('debt-note').value.trim(), group: picked('debt-group') };
-      const left = paid != null ? Math.round((before.owed - paid) * 100) / 100 : set;
-      if (left != null) Object.assign(data, { owed: left, start: Math.max(before?.start || 0, left) });
-      if (!d) {
-        await store.set('debts', 'd' + Date.now(), { owed: null, start: null, order: Date.now(), ...data });
-        return;
+      if (set != null) Object.assign(data, { owed: set, start: Math.max(d?.start || 0, set) });
+      if (!d) { await store.set('debts', 'd' + Date.now(), { owed: null, start: null, order: Date.now(), ...data }); return; }
+      if (paid) {
+        const wrong = await logMoney(store, { date: now(), kind: 'debt', amount: paid, note: '', debt: d.id, name });
+        if (wrong) return wrong;
       }
       await store.merge('debts', d.id, data);
-      if (paid) toast(left === 0 ? `${name} is paid off.` : `${money(paid)} paid on ${name}.`, () => store.set('debts', d.id, before));
     }
   });
 }

@@ -1,7 +1,7 @@
 // Saving. Opened in Claude, data goes to the page's own database and follows your
 // account to every device. Opened anywhere else, such as GitHub Pages, it stays in
-// this browser. No balances, names or goals are ever written in these files.
-const LISTS = ['debts', 'dates', 'activities', 'days'];
+// this browser. No balances, names or tasks are ever written in these files.
+const LISTS = ['debts', 'dates', 'activities', 'days', 'money'];
 
 const Store = (() => {
   const inClaude = () => window.claude?.use || /claude/.test(location.hostname);
