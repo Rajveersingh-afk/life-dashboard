@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>My dashboard</title>
+<meta name="claude:search" content="A personal life dashboard in blood red and black with two pages. The debts page shows the total owed, split into my debt and parents' debt, a progress bar for each debt, and upcoming dates. The tracker page keeps score of daily goals with a month calendar. Tap a debt to log a payment.">
+<meta name="robots" content="noindex">
+<link rel="icon" href="img/icon.svg">
+<link rel="apple-touch-icon" href="img/icon-180.png">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400..700&family=Texturina:opsz,wght@12..72,500..800&display=swap">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<nav>
+  <a href="index.html" aria-current="page">Debts</a>
+  <a href="tracker.html">Tracker</a>
+</nav>
+
+<header class="hero frame">
+  <h1><span>Total debt</span> <b id="total">…</b></h1>
+  <div class="split">
+    <p>My debt <b id="mine-total">…</b></p>
+    <p>Parents' debt <b id="parents-total">…</b></p>
+  </div>
+  <p id="status" role="status"></p>
+</header>
+
+<main>
+  <section class="frame">
+    <h2>My debt</h2>
+    <div id="mine"></div>
+    <button type="button" class="wide" id="add-mine" data-wait disabled>Add a debt</button>
+  </section>
+  <div class="column">
+    <section class="frame">
+      <h2>Parents' debt</h2>
+      <div id="parents"></div>
+      <button type="button" class="wide" id="add-parents" data-wait disabled>Add a debt</button>
+    </section>
+    <section class="frame">
+      <h2>Coming up</h2>
+      <div id="dates"></div>
+      <button type="button" class="wide" id="add-date" data-wait disabled>Add a date</button>
+    </section>
+  </div>
+</main>
+
+<footer>
+  <p>All amounts in Canadian dollars. <span id="where"></span></p>
+  <button type="button" id="move" hidden>Move my data</button>
+</footer>
+
+<dialog id="form" class="frame" aria-labelledby="form-title">
+  <form novalidate>
+    <h2 id="form-title"></h2>
+    <div id="form-body"></div>
+    <p id="form-problem" role="alert"></p>
+    <div class="buttons">
+      <button class="main" id="form-save">Save</button>
+      <button type="button" id="form-close">Cancel</button>
+      <span id="form-extra"></span>
+    </div>
+  </form>
+</dialog>
+<div id="toast" role="status" hidden></div>
+
+<script src="js/store.js"></script>
+<script src="js/ui.js"></script>
+<script src="js/debts.js"></script>
+</body>
+</html>

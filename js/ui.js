@@ -1,0 +1,148 @@
+// Small helpers both pages share: building elements, money, dates, the pop-up form,
+// the undo message, and moving data between devices.
+const $ = id => document.getElementById(id);
+
+// el('button', {class: 'x', onclick: fn}, 'text', child). Text is always set as text.
+const el = (tag, props = {}, ...kids) => {
+  const node = document.createElement(tag);
+  for (const [k, v] of Object.entries(props)) {
+    if (v == null || v === false) continue;
+    if (k.startsWith('on')) node[k] = v;
+    else node.setAttribute(k, v === true ? '' : v);
+  }
+  node.append(...kids.filter(k => k != null && k !== false));
+  return node;
+};
+const fill = (node, ...kids) => node.replaceChildren(...kids.flat().filter(Boolean));
+const plural = (n, word, many = word + 's') => n.toLocaleString('en-CA') + ' ' + (n === 1 ? word : many);
+
+const money = n => '$' + Math.round(n).toLocaleString('en-CA');
+// '' is null, '$1,214.50' is 1214.5, anything else is NaN
+const amount = text => {
+  const t = text.replace(/[$,\s]/g, '');
+  return t === '' ? null : /^(\d+\.?\d*|\.\d+)$/.test(t) ? Math.round(t * 100) / 100 : NaN;
+};
+
+// Days are written '2026-12-29' and always mean the local day.
+const iso = d => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+const day = text => { const [y, m, d] = String(text).split('-'); return new Date(+y, m - 1, +d, 12); };
+const shift = (text, n) => { const d = day(text); d.setDate(d.getDate() + n); return iso(d); };
+const between = (a, b) => Math.round((day(b) - day(a)) / 864e5);
+const say = (text, how) => day(text).toLocaleDateString('en-CA', how);
+const now = () => iso(new Date());
+
+// ---- the message at the bottom, with Undo ----
+let toastTimer;
+function toast(text, undo) {
+  const box = $('toast');
+  fill(box, el('span', {}, text), undo && el('button', { type: 'button', onclick: async () => {
+    box.hidden = true;
+    try { await undo(); } catch { toast('That did not undo. Check your connection.'); }
+  } }, 'Undo'));
+  box.hidden = false;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => { box.hidden = true; }, undo ? 9000 : 5000);
+}
+const NOT_SAVED = 'That did not save. Check your connection and try again.';
+
+// ---- the pop-up form ----
+// openForm({title, body: [nodes], save: async read => 'problem' or nothing, extra: [buttons], keep})
+let form = null;
+function openForm(f) {
+  form = f;
+  $('form-title').textContent = f.title;
+  fill($('form-body'), f.body);
+  fill($('form-extra'), f.extra || []);
+  $('form-save').textContent = f.action || 'Save';
+  $('form-save').hidden = !f.save;
+  $('form-close').textContent = f.save ? 'Cancel' : 'Close';
+  problem('');
+  if (!$('form').open) $('form').showModal();
+}
+const closeForm = () => $('form').close();
+const problem = text => { $('form-problem').textContent = text || ''; };
+const field = (id, label, props = {}, hint) => el('div', { class: 'field' },
+  el('label', { for: id }, label),
+  el(props.rows ? 'textarea' : 'input', { id, autocomplete: 'off', ...props }),
+  hint && el('p', { class: 'hint' }, hint));
+// A row of either/or choices
+const choice = (name, label, options, picked) => el('fieldset', {}, el('legend', {}, label),
+  el('div', { class: 'chips' }, ...options.map(([value, text]) => el('label', { class: 'chip' },
+    el('input', { type: 'radio', name, id: name + '-' + value, value, checked: value === picked }), el('span', {}, text)))));
+const picked = name => document.querySelector(`input[name="${name}"]:checked`)?.value;
+
+$('form').addEventListener('close', () => { form = null; });
+$('form-close').onclick = closeForm;
+$('form').firstElementChild.onsubmit = async e => {
+  e.preventDefault();
+  if (!form?.save) return;
+  $('form-save').disabled = true;
+  try { const wrong = await form.save(); if (wrong) problem(wrong); else closeForm(); }
+  catch { problem(NOT_SAVED); }
+  $('form-save').disabled = false;
+};
+
+// Keeps what you typed if the page updates while a form is open.
+const hot = window.claude?.hot;
+let halfTyped = null;
+hot?.snapshot?.(() => form?.keep ? { keep: form.keep, typed: [...document.querySelectorAll('#form-body [id]')]
+  .filter(n => 'value' in n).map(n => [n.id, n.type === 'radio' || n.type === 'checkbox' ? n.checked : n.value]) } : {});
+hot?.ready?.(d => { if (d?.keep) halfTyped = d; });
+// Call once the data is on screen: reopen(keep) opens the same form again.
+function putBack(reopen) {
+  if (!halfTyped) return;
+  const { keep, typed } = halfTyped; halfTyped = null;
+  reopen(keep);
+  if (form) for (const [id, v] of typed) { const n = $(id); if (n) v === true || v === false ? n.checked = v : n.value = v; }
+}
+
+// ---- moving data to another device or site ----
+async function openMove(store) {
+  const box = field('move-text', 'Paste copied data here', { rows: 4, spellcheck: 'false' });
+  const copy = el('button', { type: 'button', class: 'wide', onclick: async () => {
+    let text;
+    try {
+      const lists = {};
+      for (const list of LISTS) lists[list] = Object.fromEntries((await store.all(list)).map(({ id, ...data }) => [id, data]));
+      text = JSON.stringify({ dashboard: 1, ...lists });
+    } catch { return problem('Your data could not be read. Check your connection and try again.'); }
+    try { await navigator.clipboard.writeText(text); copy.textContent = 'Copied'; problem(''); }
+    catch { $('move-text').value = text; $('move-text').select(); problem('Copying was blocked. Copy the text in the box instead.'); }
+  } }, 'Copy my data');
+  openForm({
+    title: 'Move my data',
+    body: [
+      el('p', {}, 'Copy everything here, then open this page on the other device or site and paste it there. Keep the copy private: it holds your balances.'),
+      copy, box
+    ],
+    action: 'Load pasted data',
+    save: async () => {
+      let data;
+      try { data = JSON.parse($('move-text').value); } catch { /* handled below */ }
+      if (data?.dashboard !== 1) return 'That is not data from this dashboard. Copy it again and paste all of it.';
+      const all = LISTS.flatMap(list => Object.entries(data[list] || {}).map(([id, d]) => [list, id, d]))
+        .filter(([, id, d]) => /^[\w.~:@+-]+$/.test(id) && d && typeof d === 'object');
+      for (const [i, [list, id, d]] of all.entries()) { problem(`Loading ${i + 1} of ${all.length}`); await store.set(list, id, d); }
+      toast(plural(all.length, 'item') + ' loaded');
+    }
+  });
+}
+
+// ---- starting a page ----
+// Buttons marked data-wait stay off until the saved data has arrived.
+const wake = () => document.querySelectorAll('[data-wait]').forEach(b => { b.disabled = false; b.removeAttribute('data-wait'); });
+// start(store => ...) runs once saving works. Shows why when it doesn't.
+async function start(run) {
+  const status = $('status');
+  const slow = setTimeout(() => { status.textContent = 'Still loading. Check your connection.'; }, 10000);
+  const store = await Store.ready;
+  if (!store) { clearTimeout(slow); status.textContent = 'Sign in to Claude to see your numbers.'; return; }
+  const { watch } = store;
+  store.watch = (list, show, fail) => watch(list, rows => { clearTimeout(slow); show(rows); }, fail);
+  $('where').textContent = store.where === 'claude'
+    ? 'Saved to your Claude account, on every device you sign in to.'
+    : 'Saved in this browser only.';
+  $('move').hidden = false;
+  $('move').onclick = () => openMove(store);
+  run(store, () => { clearTimeout(slow); status.textContent = 'Your data could not be loaded. Reopen the page.'; });
+}

@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Daily tracker</title>
+<meta name="claude:search" content="A daily goals tracker in blood red and black. Tick off each goal for points, see today's score, your streak and this week, and look back over a month calendar where each day fills with red as you score. You can add, edit and remove goals, and set the days and points for each. A habit tracker.">
+<meta name="robots" content="noindex">
+<link rel="icon" href="img/icon.svg">
+<link rel="apple-touch-icon" href="img/icon-180.png">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400..700&family=Texturina:opsz,wght@12..72,500..800&display=swap">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<nav>
+  <a href="index.html">Debts</a>
+  <a href="tracker.html" aria-current="page">Tracker</a>
+</nav>
+
+<header class="hero frame">
+  <h1><span>Points today</span> <b id="score">…</b></h1>
+  <div class="split">
+    <p>Streak <b id="streak">…</b></p>
+    <p>This week <b id="week">…</b></p>
+    <p>All time <b id="points">…</b></p>
+  </div>
+  <p id="status" role="status"></p>
+</header>
+
+<main>
+  <section class="frame">
+    <div class="step">
+      <button type="button" id="day-back" data-wait disabled aria-label="Previous day">‹</button>
+      <h2 id="day-name">Today</h2>
+      <button type="button" id="day-next" aria-label="Next day">›</button>
+    </div>
+    <p class="under"><span id="day-score"></span> <button type="button" id="day-today" class="link" hidden>Back to today</button></p>
+    <div id="goals"></div>
+    <button type="button" class="wide" id="add-goal" data-wait disabled>Add an activity</button>
+    <div id="other"></div>
+  </section>
+  <section class="frame">
+    <div class="step">
+      <button type="button" id="month-back" data-wait disabled aria-label="Previous month">‹</button>
+      <h2 id="month-name">This month</h2>
+      <button type="button" id="month-next" aria-label="Next month">›</button>
+    </div>
+    <p class="under" id="month-score"></p>
+    <div class="weekdays" aria-hidden="true"><span>Mon</span><span>Tue</span><span>Wed</span><span>Thu</span><span>Fri</span><span>Sat</span><span>Sun</span></div>
+    <div id="month"></div>
+    <p class="hint">Each day fills up as you score. Tap a day to open it and fix anything you missed.</p>
+  </section>
+</main>
+
+<footer>
+  <p>A streak counts days in a row with everything done. <span id="where"></span></p>
+  <button type="button" id="move" hidden>Move my data</button>
+</footer>
+
+<dialog id="form" class="frame" aria-labelledby="form-title">
+  <form novalidate>
+    <h2 id="form-title"></h2>
+    <div id="form-body"></div>
+    <p id="form-problem" role="alert"></p>
+    <div class="buttons">
+      <button class="main" id="form-save">Save</button>
+      <button type="button" id="form-close">Cancel</button>
+      <span id="form-extra"></span>
+    </div>
+  </form>
+</dialog>
+<div id="toast" role="status" hidden></div>
+
+<script src="js/store.js"></script>
+<script src="js/ui.js"></script>
+<script src="js/tracker.js"></script>
+</body>
+</html>
