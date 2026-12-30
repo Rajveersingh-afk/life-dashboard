@@ -51,6 +51,10 @@ function paychecks(list, from, count = 3) {
 
 // Takes money off an item: what's left stays due, a repeating one moves on, a finished one goes.
 async function settle(store, d, paid) {
+  if (d.once) { // something to catch up on: done, and a point
+    await store.merge('activities', d.id, { won: now() });
+    return { undo: () => store.merge('activities', d.id, { won: null }), text: ` ${d.name} is done.` };
+  }
   const { id, ...before } = d, left = cents(stillDue(d) - paid), next = nextTime(d);
   if (left > 0) await store.merge('dates', id, { left });
   else if (next) await store.merge('dates', id, { date: next, left: null });

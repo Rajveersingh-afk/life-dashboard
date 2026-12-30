@@ -1,5 +1,5 @@
 // What every screen shares: the saved lists, today, and the day being looked at.
-let store, tasks, days, entries, debts = [], coming;
+let store, tasks, days, entries, debts = [], coming = [];
 let today = now(), shown = today;
 
 // Daily tasks: 1 when done, 0 when not.
@@ -24,14 +24,14 @@ const did = (t, date) => saving.get(date + ' ' + t.id) ?? !!days[date]?.done?.[t
 
 function scoreOn(date) {
   const weekday = day(date).getDay(), planned = tasks.filter(t => planOn(t, date, weekday)), done = planned.filter(t => did(t, date));
-  return { planned, done, got: done.length, of: planned.length, full: planned.length > 0 && done.length === planned.length };
+  return { planned, done, got: done.length, of: planned.length, full: planned.length > 0 && done.length === planned.length, extra: wins[date] || 0 };
 }
 const firstDay = () => tasks.map(t => t.plan[0].from).sort()[0];
 
 // Days in a row with everything done. Days with nothing planned don't count either way,
 // and today can't break the streak until it's over.
 function record() {
-  let streak = 0, best = 0, points = 0;
+  let streak = 0, best = 0, points = Object.values(wins).reduce((n, w) => n + w, 0);
   for (let d = firstDay(); d && d <= today; d = shift(d, 1)) {
     const s = scoreOn(d);
     points += s.got;
@@ -52,12 +52,19 @@ function runOf(t, date) {
 }
 
 async function toggle(t, date) {
-  const key = date + ' ' + t.id, on = !did(t, date);
+  const key = date + ' ' + t.id, on = !did(t, date), was = record(), full = scoreOn(date).full;
   saving.set(key, on); draw();
-  if (on) flash();
+  if (on) { flash(); if (date === today) cheer(was, !full && scoreOn(today).full); }
   try { await store.merge('days', date, { date, done: { [t.id]: on } }); }
   catch { toast(NOT_SAVED); }
   if (saving.get(key) === on) { saving.delete(key); draw(); }
+}
+
+// Only good news: a full day, a new best, a round number of points
+const ROUND = [10, 25, 50, 75, 100, 150, 200, 250, 300, 365, 400, 500, 600, 750, 1000, 1250, 1500, 2000, 2500, 3000, 4000, 5000, 7500, 10000];
+function cheer(was, full) {
+  const r = record(), round = ROUND.find(n => was.points < n && r.points >= n), run = r.streak > 1 ? ` ${r.streak} in a row${r.best > was.best ? ', your best yet' : ''}.` : '';
+  if (full || round) toast([full && 'Full day.' + run, round && `${round.toLocaleString('en-CA')} points.`].filter(Boolean).join(' '));
 }
 
 function editTask(id) {

@@ -7,6 +7,7 @@
 //   entry   the log entry it is, when no bank file has it yet
 //   logged  the log entry that turned out to be the same payment
 let bank = null, picks = {}, inside = {}; // month → lines as saved, what you picked for a place, and the row that says which statements are in
+let savedDates = null;                    // what's coming as saved. "coming" has the payments to catch up on too
 let savedDebts = null;                    // debts as saved. "debts" has what's owed today, with the bank's lines worked in
 let lines = null;                         // the books, newest first. null means: work them out again
 
@@ -16,6 +17,7 @@ const COMES_BACK = /REFUND|CORRECTION|REVERS|CANCEL|RETURN|EXPIRED/i;
 
 function books() {
   if (lines) return lines;
+  coming = [...savedDates, ...dueOnce()];
   const bills = coming.filter(isMoney), cards = new Set(Object.keys(bank).filter(m => bank[m].some(x => CARD.test(x[4]))));
   lines = Object.entries(bank).flatMap(([month, items]) => {
     const covered = cards.has(month) || cards.has(moveMonth(month, -1));
@@ -108,11 +110,12 @@ function follow(d, s) {
 // Gives {said, undo}: what to tell you, and how to put it back.
 async function carryOver() {
   const paid = [], said = [], undo = [], taken = new Set();
+  books();
   for (const { id } of coming.filter(d => isMoney(d) && d.date <= today)) for (let i = 0; i < 40; i++) {
-    const d = coming.find(x => x.id === id);
+    const all = books(), d = coming.find(x => x.id === id);
     if (!d || d.date > today) break;
     const due = stillDue(d), from = shift(d.date, -5), to = shift(d.date, 10);
-    const l = books().find(l => !l.entry && !l.logged && !l.back && !l.bounced && !taken.has(l.month + l.i) && l.date >= from && l.date <= to && (l.amount > 0) === !!d.income
+    const l = all.find(l => !l.entry && !l.logged && !l.back && !l.bounced && !taken.has(l.month + l.i) && l.date >= from && l.date <= to && (l.amount > 0) === !!d.income
       && Math.abs(Math.abs(l.amount) - due) <= due * .03 && (d.debt ? l.debt === d.debt : !l.debt && l.cat !== 'move'));
     if (!l) break;
     taken.add(l.month + l.i);

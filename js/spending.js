@@ -223,7 +223,7 @@ function editLine(l) {
       el('p', { class: 'hint' }, `${exact(Math.abs(l.amount))} ${came ? 'in' : 'out'}, ${say(l.date, { weekday: 'long', month: 'long', day: 'numeric' })}, ${accountCalled(l.account)}. The bank wrote: ${[l.how, l.text].filter(Boolean).join(', ')}`),
       cats, which, fresh, el('div', { class: 'chips' }, every),
       el('details', {}, el('summary', {}, 'Change the name'), field('line-name', 'Name', { value: name, maxlength: 40 }, 'Two names for the same person? Give both the same one.'))],
-    save: () => sortLine(l, title)
+    save: () => sortLine(l, title, said)
   });
   sort();
 }
@@ -238,10 +238,12 @@ function called(rules, l, name) {
   return next;
 }
 const pickFor = (x, said) => { const y = [...x]; y[5] = said; return y; };
-async function sortLine(l, title) {
+async function sortLine(l, title, first) {
   const cat = picked('line-cat'), owes = cat === 'debt' || cat === 'borrow', every = $('line-every').checked, name = $('line-name').value.trim().toUpperCase() || title;
   let id = owes ? picked('line-debt') : null;
-  if (owes && !id) return 'Pick which debt.';
+  // A name that's here already brings its own category, unless you picked another one
+  const joins = name !== title && books().some(x => x.place === name), brings = joins && cat === l.cat && id === (owes ? first || null : null);
+  if (owes && !id && !brings) return 'Pick which debt.';
   if (id === 'new') {
     const owed = amount($('line-owed').value), label = $('line-new').value.trim();
     if (!label) return 'Give the debt a name.';
@@ -249,18 +251,23 @@ async function sortLine(l, title) {
     await store.set('debts', id = 'd' + Date.now(), { name: label, note: '', group: 'mine', order: Date.now(), owed, start: owed, asOf: today });
   } else if (id) { const d = savedDebts.find(x => x.id === id); if (d?.owed != null && !d.asOf) await store.merge('debts', id, { asOf: today }); }
 
-  const said = !owes ? cat : id === 'none' ? 'debt' : 'debt:' + id, old = { ...picks }, items = bank[l.month], was = items[l.i][5] || null, own = every ? null : said;
+  const said = !owes ? cat : id === 'none' ? 'debt' : 'debt:' + id, old = { ...picks }, items = bank[l.month], was = items[l.i][5] || null, own = brings ? was : every ? null : said;
   const place = name === title ? l.place : name, rules = name === title ? { ...picks } : called(picks, l, name);
-  if (every) rules[place] = said;
+  if (every && !brings) rules[place] = said;
   if (was !== own) await store.set('spending', l.month, { items: items.map((x, i) => (i === l.i ? pickFor(x, own) : x)) });
   if (JSON.stringify(rules) !== JSON.stringify(old)) await store.set('spending', 'rules', rules);
 
-  const d = id && id !== 'none' && debtOf(id), who = every ? showName(place) : 'This one', mine = d ? books().filter(x => x.debt === id && (every ? x.place === place : x.month === l.month && x.i === l.i)) : [];
-  const counted = d && d.asOf ? mine.filter(x => x.date > d.asOf) : [];
-  toast(!d ? `${who} is ${CATEGORIES[cat]}${every ? ' from now on' : ''}.` : `${who} goes to ${d.name}. ` + (counted.length ? `It's at ${money(d.owed)} now.` : d.asOf ? `Its balance is from ${say(d.asOf, { month: 'long', day: 'numeric' })}, so only payments after that change it.` : 'Give it an amount and payments will lower it.'), async () => {
+  const undo = async () => {
     await store.set('spending', 'rules', old);
     if (was !== own) await store.set('spending', l.month, { items });
-  });
+  };
+  if (brings) {
+    const x = books().find(x => !x.entry && x.month === l.month && x.i === l.i), to = debtOf(x.debt);
+    return void toast(`${showName(l.place)} and ${showName(place)} are one now, under ${CATEGORIES[x.cat]}${to ? ', ' + to.name : ''}.`, undo);
+  }
+  const d = id && id !== 'none' && debtOf(id), who = every ? showName(place) : 'This one', mine = d ? books().filter(x => x.debt === id && (every ? x.place === place : x.month === l.month && x.i === l.i)) : [];
+  const counted = d && d.asOf ? mine.filter(x => x.date > d.asOf) : [];
+  toast(!d ? `${who} is ${CATEGORIES[cat]}${every ? ' from now on' : ''}.` : `${who} goes to ${d.name}. ` + (counted.length ? `It's at ${money(d.owed)} now.` : d.asOf ? `Its balance is from ${say(d.asOf, { month: 'long', day: 'numeric' })}, so only payments after that change it.` : 'Give it an amount and payments will lower it.'), undo);
 }
 
 // ---- loading files: PDF statements and CSV files, as many at once as you like ----

@@ -1,4 +1,5 @@
-// The first screen. Each task is a power line: one segment per day, lit when it was done and thicker the
+// The first screen. The core is in the middle: your tasks feed it from the left, what you catch up on from the right.
+// Each task is a power line: one segment per day, lit when it was done and thicker the
 // longer the run. The lines meet today's switches and feed the core. Under it: what the next pays must cover.
 let editing = false; // the pencil is on: tapping a switch edits the task
 
@@ -11,14 +12,15 @@ const minutesLeft = () => { const d = new Date(); return 1440 - d.getHours() * 6
 const hours = m => m >= 60 ? `${Math.floor(m / 60)}h ${m % 60}m` : `${m}m`;
 
 // The core: an arc for each task, lit one by one as you get them done, a thin arc for the time left today,
-// and a glow that grows with the score.
-function coreArt(lit, count, left) {
+// a spark for everything extra you caught up on, and a glow that grows with the score.
+function coreArt(lit, count, left, extra) {
   const step = 360 / (count || 1), gap = count > 1 ? 8 : 0;
   return svg('svg', { viewBox: '0 0 200 200', 'aria-hidden': 'true' },
     svg('circle', { class: 'heat', cx: 100, cy: 100, r: 66 }),
     svg('circle', { class: 'spin', cx: 100, cy: 100, r: 62 }),
     svg('path', { class: 'time-track', d: arc(94, -90, 270) }),
     left > 0 && svg('path', { class: 'time', d: arc(94, -90, -90 + 360 * left) }),
+    ...Array.from({ length: Math.min(extra, 24) }, (_, i, n = Math.min(extra, 24)) => { const [x, y] = polar(69, 90 - (i - (n - 1) / 2) * 12); return svg('circle', { class: 'spark', cx: x, cy: y, r: 2.6 }); }),
     ...Array.from({ length: count || 1 }, (_, i) => svg('path', { class: 'arc' + (i < lit ? ' on' : ''), d: arc(79, -90 + i * step + gap / 2, -90 + (i + 1) * step - gap / 2) })));
 }
 
@@ -26,17 +28,19 @@ function drawToday() {
   const s = scoreOn(shown), r = record(), now = shown === today;
   $('day-name').textContent = say(shown, { weekday: 'short', month: 'short', day: 'numeric' });
   $('day-next').disabled = now; $('day-now').hidden = now;
-  $('streak').textContent = r.streak; $('best').textContent = r.best; $('points').textContent = r.points.toLocaleString('en-CA');
+  $('streak').textContent = r.streak; $('best').textContent = r.best; $('points').textContent = r.points.toLocaleString('en-CA'); $('points-word').textContent = r.points === 1 ? 'point' : 'points';
   let got = 0, of = 0;
   for (let i = 0, d = monday(today); i < 7; i++, d = shift(d, 1)) { const x = scoreOn(d); got += x.got; of += x.of; }
   $('week').textContent = `${got}/${of}`;
   $('edit-tasks').setAttribute('aria-pressed', String(editing));
 
   drawLines(s.planned);
-  $('core').style.setProperty('--power', s.of ? s.got / s.of : 0);
-  $('view-today').style.setProperty('--power', s.of ? s.got / s.of : 0);
+  const power = Math.min(1, (s.got + s.extra) / Math.max(1, s.of));
+  $('core').style.setProperty('--power', power);
+  $('view-today').style.setProperty('--power', power);
   $('core').classList.toggle('full', s.full);
   if (!sprint) drawCore(s, now);
+  drawCatch();
   drawWires();
   drawYear();
   drawPays($('pays'), 2);
@@ -44,9 +48,9 @@ function drawToday() {
 }
 
 function drawCore(s = scoreOn(shown), now = shown === today) {
-  fill($('core'), coreArt(s.got, s.of, now ? minutesLeft() / 1440 : 0),
-    el('b', {}, `${s.got}/${s.of}`), el('small', {}, now ? hours(minutesLeft()) + ' left' : say(shown, { weekday: 'long' })), icon('play'));
-  $('core').setAttribute('aria-label', `Attack mode. ${s.got} of ${s.of} done` + (now ? `, ${hours(minutesLeft())} left today` : ''));
+  fill($('core'), coreArt(s.got, s.of, now ? minutesLeft() / 1440 : 0, s.extra),
+    el('b', {}, `${s.got}/${s.of}`, s.extra > 0 && el('i', {}, '+' + s.extra)), el('small', {}, now ? hours(minutesLeft()) + ' left' : say(shown, { weekday: 'long' })), icon('play'));
+  $('core').setAttribute('aria-label', `Attack mode. ${s.got} of ${s.of} done` + (s.extra ? `, and ${s.extra} caught up` : '') + (now ? `, ${hours(minutesLeft())} left today` : ''));
 }
 
 function drawLines(planned) {
@@ -100,8 +104,16 @@ function drawWires() {
       d = `M${x} ${y}L${lane - 5} ${y}L${lane} ${y + 5}L${lane} ${py - 9}L${lane - 9} ${py}L${px} ${py}`;
     }
     const on = node.getAttribute('aria-pressed') === 'true';
-    return svg('g', { class: on ? 'on' : '' }, on && svg('path', { class: 'glow', d }), svg('path', { d }), on && svg('path', { class: 'pulse', d, pathLength: 100 }));
-  }));
+    return wire(d, on);
+  }), catchWire(box, c, cx, cy));
+}
+const wire = (d, on, flow = d) => svg('g', { class: on ? 'on' : '' }, on && svg('path', { class: 'glow', d }), svg('path', { d }), on && svg('path', { class: 'pulse', d: flow, pathLength: 100 }));
+// On the other side of the core one wire runs along everything there is to catch up on
+function catchWire(box, c, cx, cy) {
+  const k = $('catch').getBoundingClientRect(), list = $('catch-list').getBoundingClientRect(), rows = [...document.querySelectorAll('#catch-add, .do')].filter(e => !e.hidden).map(e => e.getBoundingClientRect()).map(r => r.top + r.height / 2).filter(y => y < list.bottom || !list.height);
+  if (k.left < c.right || !rows.length) return null;
+  const x = k.left - box.left - 14, top = Math.min(cy, rows[0] - box.top), end = Math.max(cy, rows.at(-1) - box.top), into = `M${x} ${cy}H${cx + c.width * .435}`;
+  return wire(`M${x} ${top}V${end}${into}`, scoreOn(shown).extra > 0, into);
 }
 
 // A square a day, weeks side by side: half a year on a phone, the whole year on a PC.
@@ -116,17 +128,19 @@ function drawYear() {
     if (date <= today) { shown = date; draw(); }
   } }, ...dates.map(date => {
     const s = date <= today && scoreOn(date);
-    return el('i', { class: (!s ? 'later' : !s.of ? 'skip' : s.full ? 'full' : s.got > s.of / 2 ? 'most' : s.got ? 'some' : 'none') + (date === today ? ' now' : '') + (date === shown && shown !== today ? ' here' : '') });
+    return el('i', { class: (s.extra ? 'won ' : '') + (!s ? 'later' : !s.of ? 'skip' : s.full ? 'full' : s.got > s.of / 2 ? 'most' : s.got ? 'some' : 'none') + (date === today ? ' now' : '') + (date === shown && shown !== today ? ' here' : '') });
   }));
   // A month's name goes under the week it starts in
   const names = Array.from({ length: weeks }, (_, w) => { const d = dates.slice(w * 7, w * 7 + 7).find(x => x.endsWith('-01')); return el('small', {}, d && w < weeks - 1 ? say(d, { month: 'short' }) : ''); });
   fill(box, grid, el('div', { class: 'months-row', 'aria-hidden': 'true' }, ...names));
 }
 
-// A burst in the core when something gets done
+// A burst in the core and a point, when something gets done
 function flash() {
-  const core = $('core');
+  const core = $('core'), plus = el('i', { class: 'plus', 'aria-hidden': 'true' }, '+1');
   core.classList.remove('hit'); void core.offsetWidth; core.classList.add('hit');
+  plus.style.left = core.offsetLeft + core.offsetWidth / 2 + 'px'; plus.style.top = core.offsetTop + core.offsetHeight * .3 + 'px';
+  $('stage').append(plus); setTimeout(() => plus.remove(), 1000);
 }
 
 // The debt you're going after: the one you aimed at, or the smallest one.

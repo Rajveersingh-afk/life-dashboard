@@ -69,8 +69,8 @@ main { max-width: 1320px; margin: 0 auto; padding: 6px 14px calc(78px + env(safe
 
 /* ---- the first screen: the lines, the wires and the core ---- */
 #view-today { position: relative; isolation: isolate; }
-#view-today::before { content: ""; position: fixed; inset: 0; z-index: -1; background: url(../img/rays.svg?v=15) calc(var(--cx, 50vw) - var(--rays) / 2) calc(var(--cy, 40vh) - var(--rays) / 2) / var(--rays) var(--rays) no-repeat; opacity: calc(.36 + .5 * var(--power, 0)); transition: opacity .8s; pointer-events: none; }
-#stage { position: relative; display: grid; grid-template: "lines lines" auto "stats core" auto / minmax(0, 1fr) auto; gap: 8px 12px; }
+#view-today::before { content: ""; position: fixed; inset: 0; z-index: -1; background: url(../img/rays.svg?v=16) calc(var(--cx, 50vw) - var(--rays) / 2) calc(var(--cy, 40vh) - var(--rays) / 2) / var(--rays) var(--rays) no-repeat; opacity: calc(.36 + .5 * var(--power, 0)); transition: opacity .8s; pointer-events: none; }
+#stage { position: relative; display: grid; grid-template: "lines lines" auto "stats core" auto "catch catch" auto / minmax(0, 1fr) auto; gap: 8px 12px; }
 #wires { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; }
 #wires path { fill: none; stroke: #4a0d15; stroke-width: 2; }
 #wires .on path { stroke: var(--light); }
@@ -120,6 +120,35 @@ main { max-width: 1320px; margin: 0 auto; padding: 6px 14px calc(78px + env(safe
 .core.full b { color: #fff; text-shadow: 0 0 20px #ff4a5a, 0 0 60px var(--light); }
 .core::after { content: ""; position: absolute; inset: 14%; border: 2px solid var(--hot); border-radius: 50%; opacity: 0; pointer-events: none; }
 
+/* what you caught up on: sparks inside the ring, and a number beside the score */
+.core b i { position: absolute; left: calc(100% + 3px); top: 0; color: #ff6272; font-style: normal; font-size: .36em; font-weight: 500; }
+.spark { fill: #ff8f9a; filter: drop-shadow(0 0 4px var(--hot)); }
+.plus { position: absolute; color: #fff; font-style: normal; font-size: 30px; text-shadow: 0 0 16px var(--hot); pointer-events: none; opacity: 0; }
+#shots { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; }
+#shots path { fill: none; stroke: #ffe3e5; stroke-width: 4; stroke-dasharray: 16 200; stroke-dashoffset: 16; filter: drop-shadow(0 0 6px var(--hot)); }
+
+/* Catch up: once and done, each one a point */
+#catch { grid-area: catch; display: grid; align-content: start; margin-top: 8px; }
+#catch h2 { display: flex; justify-content: space-between; align-items: baseline; }
+#catch-tally { font-weight: 400; font-size: 13px; }
+#catch-tally b { color: var(--hot); font-size: 16px; }
+#catch-add { position: relative; margin: 0; }
+#catch-add .icon { position: absolute; left: 10px; top: 12px; width: 20px; height: 20px; color: var(--hot); }
+#catch-add input { min-height: 44px; padding-left: 39px; }
+#catch-add input::placeholder { color: #8f7b7e; }
+#catch-list { display: grid; gap: 4px; margin-top: 5px; }
+.do { display: grid; grid-template-columns: 40px minmax(0, 1fr) auto; align-items: center; border: 1px solid #38101a; background: #050102; }
+.do button { min-height: 40px; padding: 0; border: 0; }
+.do .tick { display: grid; place-items: center; height: 100%; color: #a3646b; }
+.do .tick .icon { width: 19px; height: 19px; }
+.do .what { padding: 3px 8px 3px 0; font-weight: 400; font-size: 15px; line-height: 1.2; text-align: left; }
+.do .what span { display: block; overflow-wrap: anywhere; }
+.do .what .soon { color: var(--amber); }
+.do b { padding-right: 10px; font-size: 14px; }
+.do.on { border-color: var(--hot); background: linear-gradient(270deg, var(--blood), #b81226); }
+.do.on .tick { color: #fff; }
+.do.on .tick .icon { stroke-width: 3; }
+
 /* The year ahead, a square a day, brighter the more got done */
 #year { position: relative; margin: 12px 0 8px; }
 .days { display: grid; grid-template-rows: repeat(7, auto); grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 2px; cursor: pointer; }
@@ -129,6 +158,7 @@ main { max-width: 1320px; margin: 0 auto; padding: 6px 14px calc(78px + env(safe
 .days .some { background: #4d0913; }
 .days .most { background: #8c0f1e; }
 .days .full { background: #e4203a; box-shadow: 0 0 6px #d3182c99; }
+.days .won { background-image: radial-gradient(#ffe3e5 0 20%, #0000 25%); } /* caught up on something that day */
 .days .now { box-shadow: inset 0 0 0 1.5px var(--text); }
 .days .here { outline: 2px solid var(--text); outline-offset: 1px; }
 .months-row { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); height: 15px; margin-top: 3px; }
@@ -154,6 +184,9 @@ main { max-width: 1320px; margin: 0 auto; padding: 6px 14px calc(78px + env(safe
 .fuel u { position: absolute; inset: -4px 0; border-left: 2px solid var(--text); background: repeating-linear-gradient(120deg, #000a 0 3px, #0000 3px 7px); }
 .dues { display: flex; flex-wrap: wrap; gap: 6px 5px; margin-top: 8px; }
 .due { display: flex; align-items: center; gap: 7px; min-height: 40px; padding: 4px 8px; background: var(--black); font-weight: 400; font-size: 15px; }
+.due { max-width: 100%; }
+.due .key { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.due b, .due em { flex: none; }
 .due.soon { border-color: #7d5a1f; }
 .due.usual { border-style: dashed; color: var(--quiet); }
 .fuel .usual, .due.usual .key::before { background: repeating-linear-gradient(120deg, #7a1522 0 3px, #2b070d 3px 7px); }
@@ -347,7 +380,7 @@ mark { justify-self: start; padding: 0 7px; border: 1px solid var(--amber); back
 /* ---- attack mode ---- */
 #attack { width: 100vw; max-width: none; height: 100dvh; max-height: none; margin: 0; padding: 12px 16px calc(24px + env(safe-area-inset-bottom)); border: 0; background: #000; color: var(--text); overflow: hidden; }
 #attack[open] { display: grid; grid-template-rows: auto 1fr auto; justify-items: center; align-items: center; gap: 10px; }
-#attack::before { content: ""; position: absolute; inset: 0; z-index: -1; background: url(../img/rays.svg?v=15) 50% 50% / var(--rays) var(--rays) no-repeat; opacity: .5; }
+#attack::before { content: ""; position: absolute; inset: 0; z-index: -1; background: url(../img/rays.svg?v=16) 50% 50% / var(--rays) var(--rays) no-repeat; opacity: .5; }
 #attack.running::before { opacity: 1; }
 #attack-close { position: absolute; top: 8px; right: 8px; }
 #burn { --size: min(78vw, 56dvh, 460px); grid-area: 2 / 1; }
@@ -394,7 +427,7 @@ details .field + *, details fieldset { margin-top: 14px; }
 .locked > :not(#login) { display: none !important; }
 .locked::after { display: none; }
 #login { position: relative; isolation: isolate; display: grid; align-content: center; max-width: 380px; min-height: 100dvh; margin: 0 auto; padding: 20px; }
-#login::before { content: ""; position: fixed; inset: 0; z-index: -1; background: url(../img/rays.svg?v=15) 50% 50% / var(--rays) var(--rays) no-repeat; opacity: .6; }
+#login::before { content: ""; position: fixed; inset: 0; z-index: -1; background: url(../img/rays.svg?v=16) 50% 50% / var(--rays) var(--rays) no-repeat; opacity: .6; }
 #login h1 { font-weight: 300; font-size: 56px; text-align: center; text-shadow: 0 0 30px #d3182c; }
 #login .field { margin-top: 16px; }
 #login-problem { min-height: 24px; margin-top: 10px; color: var(--amber); font-weight: 500; }
@@ -415,7 +448,8 @@ details .field + *, details fieldset { margin-top: 14px; }
   main { padding: 14px clamp(18px, 2.6vw, 40px) 24px; }
   h1 { font-size: 22px; }
   .top h1 { min-width: 132px; }
-  #stage { grid-template: "lines core" auto "stats core" auto / minmax(0, 1fr) auto; gap: 14px clamp(80px, 9vw, 150px); align-items: center; }
+  #stage { grid-template: "lines core" auto "stats core" auto "catch catch" auto / minmax(0, 1fr) auto; gap: 14px clamp(80px, 9vw, 150px); align-items: center; }
+  #catch-list { grid-template-columns: 1fr 1fr; }
   #lines { margin: 0; }
   .line { grid-template-columns: minmax(0, 1fr) 206px; height: 62px; }
   .node { height: 52px; padding: 0 14px; gap: 11px; font-size: 16px; }
@@ -449,9 +483,16 @@ details .field + *, details fieldset { margin-top: 14px; }
   #totals h1 { grid-column: auto; }
   #totals b { font-size: 26px; }
   .tiles { grid-template-columns: repeat(auto-fill, minmax(216px, 1fr)); gap: 10px; }
-  .adds { grid-template-columns: repeat(4, 1fr); }
   #form { width: min(520px, 92vw); margin: auto; padding: 22px 24px; border: 1px solid var(--light); }
   #toast { inset: auto 12px 24px calc(var(--rail) + 12px); }
+}
+
+/* ---- with room for it, the core sits in the middle ---- */
+@media (min-width: 1160px) {
+  #stage { grid-template: "lines core catch" auto "stats core catch" auto / minmax(0, 1fr) auto clamp(244px, 21vw, 300px); column-gap: clamp(58px, 5.4vw, 92px); }
+  #core { --size: clamp(240px, 21vw, 300px); }
+  #catch { align-self: center; margin: 0; }
+  #catch-list { grid-template-columns: 1fr; max-height: 238px; overflow-y: auto; scrollbar-width: thin; }
 }
 
 /* ---- movement, off for anyone who asks for less ---- */
@@ -460,6 +501,8 @@ details .field + *, details fieldset { margin-top: 14px; }
   .spin { animation: turn 40s linear infinite; }
   .waiting::after { animation: turn 3s linear infinite; }
   .core.hit::after { animation: burst .7s ease-out; }
+  .plus { animation: gain 1s ease-out; }
+  #shots path { animation: shot .5s ease-in forwards; }
   .core.hit .heat { animation: flare .7s ease-out; }
   .running .spin { animation-duration: 9s; }
   .running .heat { animation: breathe 4s ease-in-out infinite; }
@@ -471,6 +514,8 @@ details .field + *, details fieldset { margin-top: 14px; }
 @keyframes turn { to { transform: rotate(360deg); } }
 @keyframes burst { from { opacity: 1; transform: scale(.7); } to { opacity: 0; transform: scale(1.75); } }
 @keyframes flare { from { opacity: 1; } }
+@keyframes gain { 0% { opacity: 0; transform: translate(-50%, 0) scale(.6); } 25% { opacity: 1; transform: translate(-50%, -14px) scale(1.25); } 100% { opacity: 0; transform: translate(-50%, -84px); } }
+@keyframes shot { to { stroke-dashoffset: -100; } }
 @keyframes breathe { 50% { opacity: 1; } }
 @keyframes pull { 50% { transform: scale(1.12); } }
 @keyframes rise { from { transform: translateY(24px); opacity: 0; } }

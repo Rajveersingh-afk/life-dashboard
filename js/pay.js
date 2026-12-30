@@ -5,7 +5,7 @@ const moveMonth = (m, n) => { const d = day(m + '-01'); d.setMonth(d.getMonth() 
 const brief = n => n >= 1000 ? (Math.round(n / 100) / 10).toLocaleString('en-CA') + 'k' : String(Math.round(n));
 const away = date => { const n = between(today, date); return n === 0 ? 'today' : n > 0 ? n + 'd' : -n + 'd late'; };
 const urgent = x => isMoney(x.d) && !x.d.income && between(today, x.date) <= 3;
-const openComing = d => editUpcoming(store, debts, d);
+const openComing = d => d.once ? editOnce(d.id) : editUpcoming(store, debts, d);
 const total = list => list.reduce((n, x) => n + (x.amount || 0), 0);
 
 // What everyday things cost you a day, from the last 60 days in your bank files. Rent, bills and debts have their own dates.

@@ -17,7 +17,7 @@ const matches = entry => d => !entry.borrowed && isMoney(d) && kindOf(d) === ent
 
 // Saves an entry. item: the upcoming one it pays, when you started from there.
 // Returns a problem to show, or nothing when it worked.
-async function logMoney(store, entry, item) {
+async function logMoney(store, { id = 'm' + Date.now(), ...entry }, item) {
   let left = null, done = null;
   if (entry.debt) {
     // Start from the balance saved right now, in case another device changed it.
@@ -29,11 +29,10 @@ async function logMoney(store, entry, item) {
     left = cents(owed + moves(entry));
     await changeOwed(store, entry.debt, moves(entry), entry.borrowed);
   }
-  const id = 'm' + Date.now();
   try { await store.set('money', id, entry); }
   catch (e) { if (entry.debt) await changeOwed(store, entry.debt, -moves(entry), entry.borrowed); throw e; }
   try {
-    item ||= (await store.all('dates')).filter(matches(entry)).sort((a, b) => (a.date < b.date ? -1 : 1))[0];
+    item ||= [...await store.all('dates'), ...dueOnce()].filter(matches(entry)).sort((a, b) => (a.date < b.date ? -1 : 1))[0];
     if (item) done = await settle(store, item, entry.amount);
   } catch (e) { await dropMoney(store, { ...entry, id }); throw e; }
   toast((entry.borrowed ? `${money(entry.amount)} added to ${entry.name}. It's at ${money(left)}.`

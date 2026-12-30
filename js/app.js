@@ -1,13 +1,14 @@
 // Puts the screens together: moving between them, the + button, shortcuts, and loading.
 const VIEWS = ['today', 'money', 'spending', 'debts'];
 let view = 'today';
-const loaded = () => tasks && days && entries && coming && savedDebts && bank;
+const loaded = () => tasks && days && entries && savedDates && savedDebts && bank;
 
 function draw() {
   if (!loaded() || loading) return;
   books();
   const focus = document.activeElement?.id, s = scoreOn(today), soon = dueFrom(coming, today, shift(today, 3)).filter(urgent).length;
-  badge('today', s.of - s.got, `${s.of - s.got} left today`); badge('money', soon, `${soon} due in 3 days`);
+  const left = s.of - s.got + once.filter(t => !t.won && t.day && t.day <= today).length;
+  badge('today', left, `${left} left today`); badge('money', soon, `${soon} due in 3 days`);
   ({ today: drawToday, money: drawMoney, spending: drawSpending, debts: drawDebts })[view]();
   if (focus && document.activeElement?.id !== focus) $(focus)?.focus({ preventScroll: true });
 }
@@ -46,13 +47,14 @@ function openAdd() {
     tile('borrow', 'Borrow', () => editMoney(store, debts, null, 'borrow', date <= today ? date : today)),
     tile('calendar', 'Coming up', () => editUpcoming(store, debts, null, date >= today ? date : today)),
     tile('file', 'Bank files', () => { closeForm(); $('bank-file').click(); }),
-    tile('today', 'Task', () => editTask()),
+    tile('list', 'Catch up', () => editOnce()),
+    tile('today', 'Daily task', () => editTask()),
     tile('card', 'New debt', () => editDebt()))] });
 }
 
 function openMore() {
   if (!loaded()) return;
-  const keys = [['T M S D', 'Today, Money, Spending, Debts'], ['1 2 3', 'Mark a task'], ['A', 'Attack mode'], ['N', 'Add'], ['← →', 'Back and forward']];
+  const keys = [['T M S D', 'Today, Money, Spending, Debts'], ['1 2 3', 'Mark a task'], ['C', 'Catch up'], ['A', 'Attack mode'], ['N', 'Add'], ['← →', 'Back and forward']];
   const where = { claude: 'Saved to your Claude account.', account: 'Saved to your account, on every device you sign in to.', browser: 'Saved in this browser only.' };
   openForm({ title: 'Dash', body: [
     el('p', { class: 'hint' }, where[store.where]),
@@ -72,6 +74,7 @@ addEventListener('keydown', e => {
   else if (k === 'd') location.hash = 'debts';
   else if (k === 'n' || k === '+') openAdd();
   else if (k === 'a') openAttack();
+  else if (k === 'c') { shown = today; if (view === 'today') { draw(); $('catch-new').focus(); } else { location.hash = 'today'; setTimeout(() => $('catch-new').focus(), 300); } }
   else if (k === 'arrowleft' && BACK[view]) $(BACK[view]).click();
   else if (k === 'arrowright' && NEXT[view]) $(NEXT[view]).click();
   else if (view === 'today' && n >= 1 && scoreOn(shown).planned[n - 1]) toggle(scoreOn(shown).planned[n - 1], shown);
@@ -100,15 +103,19 @@ new ResizeObserver(([e]) => { const w = e.contentRect.width; if (w && w !== wide
 show();
 start((place, failed) => {
   store = place;
-  const reopen = k => k.kind === 'task' ? editTask(k.id) : k.kind === 'debt' ? editDebt(k.id, k.group)
+  const reopen = k => k.kind === 'task' ? editTask(k.id) : k.kind === 'once' ? editOnce(k.id) : k.kind === 'debt' ? editDebt(k.id, k.group)
     : k.kind === 'due' ? editUpcoming(store, debts, coming.find(d => d.id === k.id), k.date) : k.kind === 'money' && editMoney(store, debts, entries.find(e => e.id === k.id));
   let first = true;
   const got = set => rows => { set(rows); if (!loaded()) return; document.body.classList.remove('waiting'); draw(); if (first) { first = false; resumeSprint(); putBack(reopen); } };
   const dated = rows => rows.filter(x => /^\d{4}-\d\d-\d\d$/.test(x.date));
-  store.watch('activities', got(rows => { tasks = rows.filter(t => t.plan?.length).sort((a, b) => (a.order || 0) - (b.order || 0)); }), failed);
+  store.watch('activities', got(rows => {
+    tasks = rows.filter(t => t.plan?.length).sort((a, b) => (a.order || 0) - (b.order || 0));
+    once = rows.filter(t => t.once && t.name); wins = {}; lines = null;
+    for (const t of once) if (t.won) wins[t.won] = (wins[t.won] || 0) + 1;
+  }), failed);
   store.watch('days', got(rows => { days = Object.fromEntries(rows.map(d => [d.id, d])); }), failed);
   store.watch('money', got(rows => { entries = dated(rows).filter(e => e.amount > 0); lines = null; }), failed);
-  store.watch('dates', got(rows => { coming = dated(rows); lines = null; }), failed);
+  store.watch('dates', got(rows => { savedDates = dated(rows); lines = null; }), failed);
   store.watch('spending', got(rows => {
     const { id, ...rules } = rows.find(r => r.id === 'rules') || {};
     picks = rules; inside = rows.find(r => r.id === 'statements') || {}; lines = null;

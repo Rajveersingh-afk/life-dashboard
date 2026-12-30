@@ -2,14 +2,14 @@
 
 One page with four screens, written in plain HTML, CSS and JavaScript. There is nothing to install or build.
 
-- **Today** (bolt): each daily task is a line that feeds the core. A day done is lit, a run of days gets thicker, a missed day leaves a gap. Under it: a square for every day of the year, what the next two pays have to cover, and the debt you're going after.
+- **Today** (bolt): each daily task is a line that feeds the core. A day done is lit, a run of days gets thicker, a missed day leaves a gap. On the other side of the core is **Catch up**: calls, payments and anything else to do once. Type `Phone bill $45 friday` and press Enter. Each one done is a point. What's still open never costs one, and never breaks a streak. Under it: a square for every day of the year, what the next two pays have to cover, and the debt you're going after.
 - **Money** (dollar sign): a calendar with every amount in it, what each pay covers, six months as a graph, and what came and went. Solid has happened, outlined is still to come. *Everyday* is what you usually spend until the next pay, worked out from your bank files.
 - **Spending** (a line that splits): where your money goes. Add your RBC statements (PDF) or the CSV your bank lets you download, and a month or a whole year becomes a beam that splits into everything it was spent on. It also shows the one before, your top places, and charges that keep coming back. The boxes at the top right show one account at a time. Tap a line to say what it was for. Money out can be **Debt paid** and money in can be **Borrowed**: pick the debt, and it goes down or up.
 - **Debts** (crosshair): smallest first, each with a bar that shrinks as you pay and twelve months of payments. Tap one to pay, borrow, set the balance or see every payment. A credit card can follow its own statements. Tap a crosshair to pick your target.
 - **+** adds anything from anywhere. The sliders open settings.
 - **Attack mode**: tap the core, pick a task and 25, 50 or 90 minutes. When the time is up the task is marked done.
 
-Keys on a PC: `T` `M` `S` `D` for the screens, `1` `2` `3` to mark a task, `A` for attack mode, `N` to add, arrows for days and months.
+Keys on a PC: `T` `M` `S` `D` for the screens, `1` `2` `3` to mark a task, `C` to catch up on something, `A` for attack mode, `N` to add, arrows for days and months.
 
 ## What's in each folder
 
@@ -23,6 +23,7 @@ js/ui.js          shared pieces: forms, the Undo message, moving data, the sign-
 js/app.js         moving between screens, the + button, keys, loading
 js/tasks.js       daily tasks: scores, streaks, marking and editing
 js/today.js       draws the first screen: lines, core, year
+js/catchup.js     things to do once, a point for each
 js/attack.js      attack mode
 js/pay.js         draws the money screen, and what each pay covers
 js/debts.js       the debts screen
@@ -71,6 +72,7 @@ Every screen reads the same books, put together in `js/books.js`:
 - A bank line that goes to a debt changes that debt, if it's from after the day its balance was set.
 - A bill that names someone you owe in its name or note isn't counted as paying them back.
 - When new bank files come in, whatever was due and is in them gets marked paid.
+- Something to catch up on with an amount and a day is a bill too. Ticking it logs the payment, on its debt if it has one.
 - Moving money between your own accounts, and paying a card whose statements are loaded, isn't spending.
 
 ## The login
@@ -90,7 +92,7 @@ outside the site, change `data` in that row. The site picks it up when it's open
 | `dates` | what's coming up: `name`, `date` (next time), `note`, `about` (roughly), and for money `amount`, `income` (true for money in), `debt` (a debt's id), `repeat` (`weeks`, `twice`, `month` or empty), `day` (day of the month), `left` (still due after a part payment), `auto` (logs itself) |
 | `money` | the log: `date`, `kind` (`in`, `out` or `debt`), `amount`, `note`, `debt` and `name` for a debt payment. A debt payment also has to lower that debt's `owed`. `borrowed` is true for money in that raised it |
 | `spending` | a row per month, id like `2026-12`: `items`, a list of `[day, amount, text, how, account, category, from]`. `category` is only there when you picked one for that line, and `from` is `p` for a line out of a PDF. The row `rules` holds what you picked for a whole place, by its name in capitals: a category, `debt:` and a debt's id, or `=` and another name for the same person. The row `statements` says which PDF statements are in (`loaded`), which account they belong to (`accounts`) and what you call it (`names`) |
-| `activities` | daily tasks: `name`, `order`, `plan` (a list of `from` and `days`, 0 is Sunday). Add to `plan` to change the days, so old scores stay |
+| `activities` | daily tasks: `name`, `order`, `plan` (a list of `from` and `days`, 0 is Sunday). Add to `plan` to change the days, so old scores stay. Things to catch up on are here too: `once` is true, with `name`, `order`, `from` (the day it was added), `won` (the day it was done, or null), and if they have them `day`, `amount` and `debt` |
 | `days` | one row per day, id is the date: `date`, `done` (task id to true or false) |
 
 ## Putting it online
@@ -100,7 +102,7 @@ On GitHub's free plan the repo has to be public for this to work.
 
 ## After changing a CSS, JS or image file
 
-Browsers keep old copies for a while. Raise the `?v=15` number wherever it appears in `index.html`,
+Browsers keep old copies for a while. Raise the `?v=16` number wherever it appears in `index.html`,
 `css/style.css`, `js/store.js` and `js/statement.js`, so everyone gets the new version at once.
 
 ## Adding a screen
