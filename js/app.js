@@ -1,13 +1,13 @@
 // Puts the screens together: moving between them, the + button, shortcuts, and loading.
-const VIEWS = ['today', 'money', 'debts'];
+const VIEWS = ['today', 'money', 'spending', 'debts'];
 let view = 'today';
-const loaded = () => tasks && days && entries && coming && debts;
+const loaded = () => tasks && days && entries && coming && debts && bank;
 
 function draw() {
   if (!loaded()) return;
   const focus = document.activeElement?.id, s = scoreOn(today), soon = dueFrom(coming, today, shift(today, 3)).filter(urgent).length;
   badge('today', s.of - s.got, `${s.of - s.got} left today`); badge('money', soon, `${soon} due in 3 days`);
-  ({ today: drawToday, money: drawMoney, debts: drawDebts })[view]();
+  ({ today: drawToday, money: drawMoney, spending: drawSpending, debts: drawDebts })[view]();
   if (focus && document.activeElement?.id !== focus) $(focus)?.focus({ preventScroll: true });
 }
 function badge(name, n, label) {
@@ -26,6 +26,7 @@ function show() {
   draw();
 }
 addEventListener('hashchange', () => {
+  if ($('form').open) closeForm();
   const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
   if (document.startViewTransition && !calm) document.startViewTransition(show); else show();
 });
@@ -46,7 +47,7 @@ function openAdd() {
 
 function openMore() {
   if (!loaded()) return;
-  const keys = [['T M D', 'Today, Money, Debts'], ['1 2 3', 'Mark a task'], ['A', 'Attack mode'], ['N', 'Add'], ['← →', 'Back and forward']];
+  const keys = [['T M S D', 'Today, Money, Spending, Debts'], ['1 2 3', 'Mark a task'], ['A', 'Attack mode'], ['N', 'Add'], ['← →', 'Back and forward']];
   const where = { claude: 'Saved to your Claude account.', account: 'Saved to your account, on every device you sign in to.', browser: 'Saved in this browser only.' };
   openForm({ title: 'Dash', body: [
     el('p', { class: 'hint' }, where[store.where]),
@@ -56,23 +57,25 @@ function openMore() {
 }
 
 // Shortcuts, off while you're typing or a form is open
+const BACK = { today: 'day-back', money: 'month-back', spending: 'sp-back' }, NEXT = { today: 'day-next', money: 'month-next', spending: 'sp-next' };
 addEventListener('keydown', e => {
   if (e.ctrlKey || e.metaKey || e.altKey || !loaded() || document.querySelector('dialog[open]') || /INPUT|TEXTAREA|SELECT/.test(e.target.tagName)) return;
   const k = e.key.toLowerCase(), n = Number(k);
   if (k === 't') location.hash = 'today';
   else if (k === 'm') location.hash = 'money';
+  else if (k === 's') location.hash = 'spending';
   else if (k === 'd') location.hash = 'debts';
   else if (k === 'n' || k === '+') openAdd();
   else if (k === 'a') openAttack();
-  else if (k === 'arrowleft' && view !== 'debts') $(view === 'money' ? 'month-back' : 'day-back').click();
-  else if (k === 'arrowright' && view !== 'debts') $(view === 'money' ? 'month-next' : 'day-next').click();
+  else if (k === 'arrowleft' && BACK[view]) $(BACK[view]).click();
+  else if (k === 'arrowright' && NEXT[view]) $(NEXT[view]).click();
   else if (view === 'today' && n >= 1 && scoreOn(shown).planned[n - 1]) toggle(scoreOn(shown).planned[n - 1], shown);
   else return;
   e.preventDefault();
 });
 
 $('quick').onclick = openAdd;
-$('more').onclick = openMore;
+$('more').onclick = $('more-top').onclick = openMore;
 $('day-back').onclick = () => { if (loaded()) { shown = shift(shown, -1); draw(); } };
 $('day-next').onclick = () => { if (loaded() && shown < today) { shown = shift(shown, 1); draw(); } };
 $('day-now').onclick = () => { shown = today; draw(); };
@@ -86,6 +89,8 @@ $('attack-stop').onclick = () => sprint && endSprint(false);
 $('attack-close').onclick = () => $('attack').close();
 $('attack').addEventListener('close', () => draw());
 new ResizeObserver(() => { if (loaded() && view === 'today') drawToday(); }).observe($('view-today'));
+let wide = 0; // the beam and the graph are drawn to fit
+new ResizeObserver(([e]) => { const w = e.contentRect.width; if (w && w !== wide) { wide = w; if (loaded() && view === 'spending') drawSpending(); } }).observe($('view-spending'));
 
 show();
 start((place, failed) => {
@@ -98,7 +103,12 @@ start((place, failed) => {
   store.watch('activities', got(rows => { tasks = rows.filter(t => t.plan?.length).sort((a, b) => (a.order || 0) - (b.order || 0)); }), failed);
   store.watch('days', got(rows => { days = Object.fromEntries(rows.map(d => [d.id, d])); }), failed);
   store.watch('money', got(rows => { entries = dated(rows); }), failed);
-  store.watch('dates', got(rows => { coming = dated(rows); }), failed);
+  store.watch('dates', got(rows => { coming = dated(rows); lines = null; }), failed);
+  store.watch('spending', got(rows => {
+    const { id, ...rules } = rows.find(r => r.id === 'rules') || {};
+    picks = rules; lines = null;
+    bank = Object.fromEntries(rows.filter(r => /^\d{4}-\d\d$/.test(r.id) && r.items?.length).map(r => [r.id, r.items]));
+  }), failed);
   store.watch('debts', got(rows => { debts = rows; }), failed);
 
   // The time left keeps running, and past midnight the page moves on to the new day.

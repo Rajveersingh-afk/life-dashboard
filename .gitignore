@@ -1,0 +1,6 @@
+# Bank files and copied data never belong in here
+*.csv
+*.pdf
+*.xlsx
+*.txt
+!lib/*.txt

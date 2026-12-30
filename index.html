@@ -12,7 +12,7 @@
 <link rel="icon" href="img/icon.svg">
 <link rel="apple-touch-icon" href="img/icon-180.png">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Oxanium:wght@300..700&display=swap">
-<link rel="stylesheet" href="css/style.css?v=12">
+<link rel="stylesheet" href="css/style.css?v=13">
 </head>
 <body class="waiting">
 
@@ -34,6 +34,8 @@
   <symbol id="i-play" viewBox="0 0 24 24"><path d="M7 4v16l13-8z"/></symbol>
   <symbol id="i-in" viewBox="0 0 24 24"><path d="M12 3v12M6.5 10l5.5 5.5 5.5-5.5M4 21h16"/></symbol>
   <symbol id="i-out" viewBox="0 0 24 24"><path d="M12 15.5v-12M6.5 9 12 3.5 17.5 9M4 21h16"/></symbol>
+  <symbol id="i-flow" viewBox="0 0 24 24"><path d="M2 12h20M2 12h4c6 0 5-8 11-8h5M6 12c6 0 5 8 11 8h5"/></symbol>
+  <symbol id="i-file" viewBox="0 0 24 24"><path d="M12 16V4M7 9l5-5 5 5M4 14v6.5h16V14"/></symbol>
   <symbol id="i-calendar" viewBox="0 0 24 24"><path d="M3.5 5.5h17v15h-17zM3.5 10h17M8 2.5v5M16 2.5v5"/></symbol>
   <symbol id="i-card" viewBox="0 0 24 24"><path d="M2.5 5.5h19v13h-19zM2.5 10h19M6 15h4"/></symbol>
 </svg>
@@ -42,6 +44,7 @@
   <a href="#today" id="go-today" aria-label="Today" title="Today"><svg class="icon" aria-hidden="true"><use href="#i-today"/></svg><b id="badge-today" hidden></b></a>
   <a href="#money" id="go-money" aria-label="Money" title="Money"><svg class="icon" aria-hidden="true"><use href="#i-money"/></svg><b id="badge-money" hidden></b></a>
   <button type="button" id="quick" aria-label="Add" title="Add"><svg class="icon" aria-hidden="true"><use href="#i-plus"/></svg></button>
+  <a href="#spending" id="go-spending" aria-label="Spending" title="Spending"><svg class="icon" aria-hidden="true"><use href="#i-flow"/></svg></a>
   <a href="#debts" id="go-debts" aria-label="Debts" title="Debts"><svg class="icon" aria-hidden="true"><use href="#i-aim"/></svg></a>
   <button type="button" id="more" aria-label="Settings" title="Settings"><svg class="icon" aria-hidden="true"><use href="#i-more"/></svg></button>
 </nav>
@@ -56,6 +59,7 @@
       <button type="button" class="ico" id="day-next" aria-label="Day after"><svg class="icon" aria-hidden="true"><use href="#i-right"/></svg></button>
       <button type="button" class="link" id="day-now" hidden>Today</button>
       <button type="button" class="ico end" id="edit-tasks" aria-label="Edit tasks" title="Edit tasks" aria-pressed="false"><svg class="icon" aria-hidden="true"><use href="#i-edit"/></svg></button>
+      <button type="button" class="ico phone" id="more-top" aria-label="Settings"><svg class="icon" aria-hidden="true"><use href="#i-more"/></svg></button>
     </header>
     <div id="stage">
       <svg id="wires" aria-hidden="true"></svg>
@@ -80,7 +84,7 @@
       <button type="button" class="ico" id="month-next" aria-label="Month after"><svg class="icon" aria-hidden="true"><use href="#i-right"/></svg></button>
       <button type="button" class="link" id="month-now" hidden>This month</button>
     </header>
-    <div id="sums"></div>
+    <div id="sums" class="sums"></div>
     <div class="board">
       <div class="cal">
         <div class="weekdays" aria-hidden="true"><span>M</span><span>T</span><span>W</span><span>T</span><span>F</span><span>S</span><span>S</span></div>
@@ -90,6 +94,41 @@
       <div class="graph"><h2>Six months</h2><div id="six"></div></div>
       <div class="past-log" id="log-box"><h2>Logged</h2><div id="log"></div></div>
     </div>
+  </section>
+
+  <section id="view-spending" aria-label="Spending" hidden>
+    <header class="top">
+      <button type="button" class="ico" id="sp-back" aria-label="Month before"><svg class="icon" aria-hidden="true"><use href="#i-left"/></svg></button>
+      <h1 id="sp-month"></h1>
+      <button type="button" class="ico" id="sp-next" aria-label="Month after"><svg class="icon" aria-hidden="true"><use href="#i-right"/></svg></button>
+      <button type="button" class="link" id="sp-now" hidden>Latest</button>
+      <button type="button" class="ico end" id="load-file" aria-label="Add a bank file" title="Add a bank file"><svg class="icon" aria-hidden="true"><use href="#i-file"/></svg></button>
+    </header>
+    <div id="sp-empty" hidden>
+      <button type="button" id="sp-choose"><svg class="icon" aria-hidden="true"><use href="#i-file"/></svg><b>Add your bank file</b><span>Drop it here or tap to choose</span></button>
+      <ol>
+        <li>On a computer, sign in to RBC and open an account.</li>
+        <li>Choose Download, above the transactions, then CSV.</li>
+        <li>Do the same for each account and card.</li>
+      </ol>
+      <p class="hint">Account and card numbers are removed. The rest goes only to your own database.</p>
+    </div>
+    <div id="sp-full" hidden>
+      <div id="sp-sums" class="sums"></div>
+      <div class="split">
+        <div class="side">
+          <div id="flow"></div>
+          <div id="repeats-box"><h2 id="repeats-name"></h2><div id="repeats"></div></div>
+        </div>
+        <div class="side">
+          <div><h2 id="pace-name"></h2><div id="pace"></div><p id="pace-say" aria-live="polite"></p></div>
+          <div><h2 id="places-name"></h2><div id="places"></div></div>
+        </div>
+      </div>
+      <div class="find"><h2 id="sp-list-name"></h2><button type="button" class="link" id="sp-clear" hidden>Clear</button><input type="search" id="sp-find" placeholder="Search every month" aria-label="Search every month" autocomplete="off"></div>
+      <div id="sp-list"></div>
+    </div>
+    <input type="file" id="bank-file" accept=".csv,.txt,text/csv,text/plain" multiple hidden>
   </section>
 
   <section id="view-debts" aria-label="Debts" hidden>
@@ -128,16 +167,18 @@
 </dialog>
 <div id="toast" role="status" hidden></div>
 
-<script src="js/config.js?v=12"></script>
-<script src="js/store.js?v=12"></script>
-<script src="js/ui.js?v=12"></script>
-<script src="js/upcoming.js?v=12"></script>
-<script src="js/money.js?v=12"></script>
-<script src="js/tasks.js?v=12"></script>
-<script src="js/today.js?v=12"></script>
-<script src="js/pay.js?v=12"></script>
-<script src="js/debts.js?v=12"></script>
-<script src="js/attack.js?v=12"></script>
-<script src="js/app.js?v=12"></script>
+<script src="js/config.js?v=13"></script>
+<script src="js/store.js?v=13"></script>
+<script src="js/ui.js?v=13"></script>
+<script src="js/upcoming.js?v=13"></script>
+<script src="js/money.js?v=13"></script>
+<script src="js/tasks.js?v=13"></script>
+<script src="js/today.js?v=13"></script>
+<script src="js/pay.js?v=13"></script>
+<script src="js/debts.js?v=13"></script>
+<script src="js/bank.js?v=13"></script>
+<script src="js/spending.js?v=13"></script>
+<script src="js/attack.js?v=13"></script>
+<script src="js/app.js?v=13"></script>
 </body>
 </html>

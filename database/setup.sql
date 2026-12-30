@@ -3,11 +3,13 @@
 
 create table public.items (
   owner uuid not null default auth.uid() references auth.users (id) on delete cascade,
-  list text not null check (list in ('debts', 'dates', 'activities', 'days', 'money')),
+  list text not null check (list in ('debts', 'dates', 'activities', 'days', 'money', 'spending')),
   id text not null check (length(id) between 1 and 100),
-  data jsonb not null check (jsonb_typeof(data) = 'object' and pg_column_size(data) < 20000),
+  data jsonb not null,
   updated_at timestamptz not null default now(),
-  primary key (owner, list, id)
+  primary key (owner, list, id),
+  -- a month of bank lines is one row, so those may be bigger
+  constraint items_data_check check (jsonb_typeof(data) = 'object' and pg_column_size(data) < case when list = 'spending' then 300000 else 20000 end)
 );
 
 -- Signed-out visitors get nothing at all.

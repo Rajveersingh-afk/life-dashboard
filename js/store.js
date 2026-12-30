@@ -1,7 +1,7 @@
 // Saving. Opened in Claude, data goes to the page's own database. On GitHub Pages it goes to
 // your Supabase account after you sign in, or stays in this browser if js/config.js is empty.
 // No balances, names or tasks are ever written in these files.
-const LISTS = ['debts', 'dates', 'activities', 'days', 'money'];
+const LISTS = ['debts', 'dates', 'activities', 'days', 'money', 'spending'];
 
 const Store = (() => {
   const inClaude = () => window.claude?.use || /claude/.test(location.hostname);
@@ -73,19 +73,21 @@ const Store = (() => {
       have[list] = edit({ ...before }); tell(list); writing++;
       return queue(async () => {
         try { await ask(request()); }
-        catch (e) { have[list] = before; tell(list); setTimeout(refresh); throw e; }
+        catch (e) { have[list] = before; tell(list); setTimeout(refresh, 0, true); throw e; }
         finally { writing--; }
       });
     };
-    const refresh = () => queue(async () => {
+    // every: also the bank lines, which are a lot to fetch and only change when you load a file
+    const refresh = every => queue(async () => {
       for (const list of Object.keys(shows)) {
+        if (list === 'spending' && !every) continue;
         const all = await fetchAll(list);
         if (!writing && JSON.stringify(all) !== JSON.stringify(have[list])) { have[list] = all; tell(list); }
       }
     }).catch(() => {});
     // Picks up what you changed on another device.
-    const look = () => { if (document.visibilityState === 'visible') refresh(); };
-    document.addEventListener('visibilitychange', look); addEventListener('online', look); setInterval(look, 60000);
+    const look = every => { if (document.visibilityState === 'visible') refresh(every); };
+    document.addEventListener('visibilitychange', () => look(true)); addEventListener('online', () => look(true)); setInterval(look, 60000);
     return {
       where: 'account',
       signOut: async () => { await sb.auth.signOut(); location.reload(); },
@@ -102,7 +104,7 @@ const Store = (() => {
 
   // Signed in already, or a place that only offers signIn() until you are.
   const account = async () => {
-    await new Promise((ok, no) => document.head.append(Object.assign(document.createElement('script'), { src: 'lib/supabase.js?v=12', onload: ok, onerror: no })));
+    await new Promise((ok, no) => document.head.append(Object.assign(document.createElement('script'), { src: 'lib/supabase.js?v=13', onload: ok, onerror: no })));
     const sb = window.supabase.createClient(ACCOUNT.url, ACCOUNT.key);
     const { data } = await sb.auth.getSession();
     if (data.session) return cloud(sb);
