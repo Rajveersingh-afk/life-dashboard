@@ -29,6 +29,9 @@ const Store = (() => {
     set: async (list, id, data) => write(list, { ...read(list), [id]: data }),
     merge: async (list, id, data) => { const all = read(list); write(list, { ...all, [id]: blend(all[id] || {}, data) }); },
     remove: async (list, id) => { const all = read(list); delete all[id]; write(list, all); },
+    // Several rows in one go: all of them or none
+    setMany: async (list, some) => write(list, { ...read(list), ...some }),
+    removeMany: async (list, ids) => { const all = read(list); for (const id of ids) delete all[id]; write(list, all); },
     // Runs a job in one open tab at a time
     once: job => navigator.locks ? navigator.locks.request(KEY + 'job', { ifAvailable: true }, lock => lock && job()) : job()
   };
@@ -48,6 +51,8 @@ const Store = (() => {
         catch (e) { if (e?.code !== 'invalid_argument') throw e; await doc(list, id).set(data); } // not there yet
       }),
       remove: (list, id) => queue(() => doc(list, id).delete()),
+      setMany: (list, some) => queue(async () => { for (const id in some) await doc(list, id).set(some[id]); }),
+      removeMany: (list, ids) => queue(async () => { for (const id of ids) await doc(list, id).delete(); }),
       // Runs a job on one device at a time
       once: async job => { if ((await doc('locks', 'job').acquire({ holder: 'h' + Math.random().toString(36).slice(2), ttlMs: 60000 })).acquired) await job(); }
     };
@@ -59,13 +64,22 @@ const Store = (() => {
     let writing = 0;
     const tell = list => shows[list]?.forEach(show => show(Object.entries(have[list]).map(([id, d]) => ({ ...d, id }))));
     const ask = async request => { const { data, error } = await request; if (error) throw error; return data; };
-    const fetchAll = async list => {
+    const times = {}; // when each row was last changed
+    let stamp = null; // how many rows there were and when the newest was changed, at the last look
+    const fetchAll = async (list, only) => {
       const all = {};
       for (let from = 0; ; from += 1000) { // the API hands out at most 1000 rows at a time
-        const rows = await ask(sb.from('items').select('id,data').eq('list', list).order('id').range(from, from + 999));
-        for (const r of rows) all[r.id] = r.data;
+        let ask1 = sb.from('items').select('id,data,updated_at').eq('list', list);
+        if (only) ask1 = ask1.in('id', only);
+        const rows = await ask(ask1.order('id').range(from, from + 999));
+        for (const r of rows) { all[r.id] = r.data; times[list + r.id] = r.updated_at; }
         if (rows.length < 1000) return all;
       }
+    };
+    // The bank lines are a lot, so only the months that changed are fetched again
+    const fetchChanged = async list => {
+      const rows = await ask(sb.from('items').select('id,updated_at').eq('list', list)), same = r => have[list]?.[r.id] && times[list + r.id] === r.updated_at, ids = rows.filter(r => !same(r)).map(r => r.id);
+      return { ...Object.fromEntries(rows.filter(same).map(r => [r.id, have[list][r.id]])), ...(ids.length ? await fetchAll(list, ids) : {}) };
     };
     // Shows a change at once, saves it, and goes back to what is saved if that fails.
     const change = (list, edit, request) => {
@@ -73,21 +87,24 @@ const Store = (() => {
       have[list] = edit({ ...before }); tell(list); writing++;
       return queue(async () => {
         try { await ask(request()); }
-        catch (e) { have[list] = before; tell(list); setTimeout(refresh, 0, true); throw e; }
+        catch (e) { have[list] = before; tell(list); stamp = null; setTimeout(refresh); throw e; }
         finally { writing--; }
       });
     };
-    // every: also the bank lines, which are a lot to fetch and only change when you load a file
-    const refresh = every => queue(async () => {
+    // Picks up what changed on another device. One small question first: is anything different from the last look?
+    const refresh = () => queue(async () => {
+      const { data, count, error } = await sb.from('items').select('updated_at', { count: 'exact' }).order('updated_at', { ascending: false }).limit(1);
+      if (error) throw error;
+      const now = count + ' ' + data[0]?.updated_at;
+      if (now === stamp) return;
       for (const list of Object.keys(shows)) {
-        if (list === 'spending' && !every) continue;
-        const all = await fetchAll(list);
+        const all = await (list === 'spending' ? fetchChanged : fetchAll)(list);
         if (!writing && JSON.stringify(all) !== JSON.stringify(have[list])) { have[list] = all; tell(list); }
       }
+      if (!writing) stamp = now;
     }).catch(() => {});
-    // Picks up what you changed on another device.
-    const look = every => { if (document.visibilityState === 'visible') refresh(every); };
-    document.addEventListener('visibilitychange', () => look(true)); addEventListener('online', () => look(true)); setInterval(look, 60000);
+    const look = () => { if (document.visibilityState === 'visible') refresh(); };
+    document.addEventListener('visibilitychange', look); addEventListener('online', look); setInterval(look, 60000);
     return {
       where: 'account',
       signOut: async () => { await sb.auth.signOut(); location.reload(); },
@@ -98,13 +115,15 @@ const Store = (() => {
       get: (list, id) => queue(async () => (await ask(sb.from('items').select('data').eq('list', list).eq('id', id).maybeSingle()))?.data),
       set: (list, id, data) => change(list, all => ({ ...all, [id]: data }), () => sb.from('items').upsert({ list, id, data }, { onConflict: 'owner,list,id' })),
       merge: (list, id, data) => change(list, all => ({ ...all, [id]: blend(all[id] || {}, data) }), () => sb.rpc('merge_item', { p_list: list, p_id: id, p_data: data })),
-      remove: (list, id) => change(list, ({ [id]: _, ...rest }) => rest, () => sb.from('items').delete().eq('list', list).eq('id', id))
+      remove: (list, id) => change(list, ({ [id]: _, ...rest }) => rest, () => sb.from('items').delete().eq('list', list).eq('id', id)),
+      setMany: (list, some) => change(list, all => ({ ...all, ...some }), () => sb.from('items').upsert(Object.entries(some).map(([id, data]) => ({ list, id, data })), { onConflict: 'owner,list,id' })),
+      removeMany: (list, ids) => change(list, all => Object.fromEntries(Object.entries(all).filter(([id]) => !ids.includes(id))), () => sb.from('items').delete().eq('list', list).in('id', ids))
     };
   };
 
   // Signed in already, or a place that only offers signIn() until you are.
   const account = async () => {
-    await new Promise((ok, no) => document.head.append(Object.assign(document.createElement('script'), { src: 'lib/supabase.js?v=13', onload: ok, onerror: no })));
+    await new Promise((ok, no) => document.head.append(Object.assign(document.createElement('script'), { src: 'lib/supabase.js?v=14', onload: ok, onerror: no })));
     const sb = window.supabase.createClient(ACCOUNT.url, ACCOUNT.key);
     const { data } = await sb.auth.getSession();
     if (data.session) return cloud(sb);

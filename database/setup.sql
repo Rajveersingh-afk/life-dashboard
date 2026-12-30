@@ -12,6 +12,12 @@ create table public.items (
   constraint items_data_check check (jsonb_typeof(data) = 'object' and pg_column_size(data) < case when list = 'spending' then 300000 else 20000 end)
 );
 
+-- Every change is stamped, so your other devices can tell with one small question that something is new.
+create function public.stamp_item() returns trigger language plpgsql set search_path = '' as $$
+begin new.updated_at = clock_timestamp(); return new; end $$;
+revoke all on function public.stamp_item() from public, anon, authenticated;
+create trigger stamp before insert or update on public.items for each row execute function public.stamp_item();
+
 -- Signed-out visitors get nothing at all.
 revoke all on public.items from public, anon, authenticated;
 grant select, insert, update, delete on public.items to authenticated;

@@ -4,7 +4,7 @@ One page with four screens, written in plain HTML, CSS and JavaScript. There is 
 
 - **Today** (bolt): each daily task is a line that feeds the core. A day done is lit, a run of days gets thicker, a missed day leaves a gap. Under it: a square for every day of the year, what the next two pays have to cover, and the debt you're going after.
 - **Money** (dollar sign): a calendar with every amount in it, what each pay covers, six months as a graph, and the log. Solid is logged, outlined is still to come.
-- **Spending** (a line that splits): where your money goes. Add the CSV file your bank lets you download and the month becomes a beam that splits into everything it was spent on. It also shows the month before, your top places, and charges that keep coming back. Tap a line to say what it was for.
+- **Spending** (a line that splits): where your money goes. Add your RBC statements (PDF) or the CSV your bank lets you download, and a month or a whole year becomes a beam that splits into everything it was spent on. It also shows the one before, your top places, and charges that keep coming back. Tap a line to say what it was for.
 - **Debts** (crosshair): smallest first, each with a bar that shrinks as you pay. Tap a crosshair to pick your target.
 - **+** adds anything from anywhere. The sliders open settings.
 - **Attack mode**: tap the core, pick a task and 25, 50 or 90 minutes. When the time is up the task is marked done.
@@ -26,13 +26,14 @@ js/today.js       draws the first screen: lines, core, year
 js/attack.js      attack mode
 js/pay.js         draws the money screen, and what each pay covers
 js/debts.js       the debts screen
-js/bank.js        reads the bank's file and sorts each line
+js/bank.js        reads the bank's CSV file, sorts each line and puts it in its month once
+js/statement.js   reads RBC's PDF statements
 js/spending.js    the spending screen
 js/upcoming.js    upcoming payments, paydays and dates
 js/money.js       logging money
 manifest.webmanifest  the name and icon when it's added to a phone's home screen
 img/              the focus lines behind the first screen, and icons
-lib/              the Supabase library, version 2.120.0, used for signing in
+lib/              the Supabase library 2.120.0, for signing in, and Mozilla's pdf.js 6.5.438, for reading PDFs
 database/setup.sql      the table, and the rule that only you can read your rows
 database/automatic.sql  the daily job that logs repeating items by itself
 ```
@@ -50,10 +51,16 @@ Never commit that copied text: it holds your balances.
 
 ## Bank files
 
-The Spending screen reads the CSV that RBC gives you under Download, for accounts and cards, and most other banks' CSVs too.
-It's read in your browser. Account and card numbers are thrown away, and the rest is saved like everything else.
-Loading the same file twice, or two that overlap, never counts a line twice. The words that sort each line are at the
-top of `js/bank.js`. **Never commit a bank file to this repo.** `.gitignore` leaves out every `.csv` to be safe.
+The Spending screen reads two kinds of files, as many at once as you like, or a whole folder:
+
+- **PDF statements** from RBC: chequing, savings, Visa and Mastercard. Each one is checked against the totals it prints
+  itself. One that doesn't add up is left out, and you're told which. You're also told when a statement in between is missing.
+- **CSV files** that RBC gives you under Download, and most other banks' CSVs.
+
+Files are read in your browser and never sent anywhere. Account and card numbers are thrown away, and the lines are saved
+like everything else. Loading something twice, or a CSV and a statement of the same time, never counts a line twice.
+The words that sort each line are at the top of `js/bank.js`. **Never commit a bank file to this repo.** `.gitignore`
+leaves out PDFs and CSVs to be safe.
 
 ## The login
 
@@ -71,7 +78,7 @@ outside the site, change `data` in that row. The site picks it up when it's open
 | `debts` | `name`, `owed`, `start` (the balance progress is measured from), `group` (`mine` or `parents`), `order`, `note`, `target` (true for the one you're going after) |
 | `dates` | what's coming up: `name`, `date` (next time), `note`, `about` (roughly), and for money `amount`, `income` (true for money in), `debt` (a debt's id), `repeat` (`weeks`, `twice`, `month` or empty), `day` (day of the month), `left` (still due after a part payment), `auto` (logs itself) |
 | `money` | the log: `date`, `kind` (`in`, `out` or `debt`), `amount`, `note`, `debt` and `name` for a debt payment. A debt payment also has to lower that debt's `owed` |
-| `spending` | a row per month, id like `2026-12`: `items`, a list of `[day, amount, text, how, account, category]`. `category` is only there when you picked one for that line. The row `rules` holds what you picked for a whole place: place name in capitals to category |
+| `spending` | a row per month, id like `2026-12`: `items`, a list of `[day, amount, text, how, account, category, from]`. `category` is only there when you picked one for that line, and `from` is `p` for a line out of a PDF. The row `rules` holds what you picked for a whole place: place name in capitals to category. The row `statements` says which PDF statements are in |
 | `activities` | daily tasks: `name`, `order`, `plan` (a list of `from` and `days`, 0 is Sunday). Add to `plan` to change the days, so old scores stay |
 | `days` | one row per day, id is the date: `date`, `done` (task id to true or false) |
 
@@ -82,8 +89,8 @@ On GitHub's free plan the repo has to be public for this to work.
 
 ## After changing a CSS, JS or image file
 
-Browsers keep old copies for a while. Raise the `?v=13` number wherever it appears in `index.html`,
-`css/style.css` and `js/store.js`, so everyone gets the new version at once.
+Browsers keep old copies for a while. Raise the `?v=14` number wherever it appears in `index.html`,
+`css/style.css`, `js/store.js` and `js/statement.js`, so everyone gets the new version at once.
 
 ## Adding a screen
 

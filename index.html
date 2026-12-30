@@ -12,7 +12,7 @@
 <link rel="icon" href="img/icon.svg">
 <link rel="apple-touch-icon" href="img/icon-180.png">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Oxanium:wght@300..700&display=swap">
-<link rel="stylesheet" href="css/style.css?v=13">
+<link rel="stylesheet" href="css/style.css?v=14">
 </head>
 <body class="waiting">
 
@@ -102,19 +102,19 @@
       <h1 id="sp-month"></h1>
       <button type="button" class="ico" id="sp-next" aria-label="Month after"><svg class="icon" aria-hidden="true"><use href="#i-right"/></svg></button>
       <button type="button" class="link" id="sp-now" hidden>Latest</button>
-      <button type="button" class="ico end" id="load-file" aria-label="Add a bank file" title="Add a bank file"><svg class="icon" aria-hidden="true"><use href="#i-file"/></svg></button>
+      <button type="button" class="ico end" id="load-file" aria-label="Add bank files" title="Add bank files"><svg class="icon" aria-hidden="true"><use href="#i-file"/></svg></button>
     </header>
     <div id="sp-empty" hidden>
-      <button type="button" id="sp-choose"><svg class="icon" aria-hidden="true"><use href="#i-file"/></svg><b>Add your bank file</b><span>Drop it here or tap to choose</span></button>
-      <ol>
-        <li>On a computer, sign in to RBC and open an account.</li>
-        <li>Choose Download, above the transactions, then CSV.</li>
-        <li>Do the same for each account and card.</li>
-      </ol>
-      <p class="hint">Account and card numbers are removed. The rest goes only to your own database.</p>
+      <button type="button" id="sp-choose"><svg class="icon" aria-hidden="true"><use href="#i-file"/></svg><b>Add your bank files</b><span>Drop them here or tap to choose</span></button>
+      <ul>
+        <li><b>PDF statements</b> from RBC, for accounts and cards. All of them at once, or a whole folder.</li>
+        <li><b>CSV files</b> from RBC, under Download above your transactions.</li>
+      </ul>
+      <p class="hint">Files are read on this device and not kept. Account and card numbers are removed. The rest goes only to your own database.</p>
     </div>
     <div id="sp-full" hidden>
       <div id="sp-sums" class="sums"></div>
+      <div id="sp-bars" role="group" aria-label="Months"></div>
       <div class="split">
         <div class="side">
           <div id="flow"></div>
@@ -128,7 +128,7 @@
       <div class="find"><h2 id="sp-list-name"></h2><button type="button" class="link" id="sp-clear" hidden>Clear</button><input type="search" id="sp-find" placeholder="Search every month" aria-label="Search every month" autocomplete="off"></div>
       <div id="sp-list"></div>
     </div>
-    <input type="file" id="bank-file" accept=".csv,.txt,text/csv,text/plain" multiple hidden>
+    <input type="file" id="bank-file" accept=".pdf,.csv,.txt,application/pdf,text/csv,text/plain" multiple hidden>
   </section>
 
   <section id="view-debts" aria-label="Debts" hidden>
@@ -167,18 +167,19 @@
 </dialog>
 <div id="toast" role="status" hidden></div>
 
-<script src="js/config.js?v=13"></script>
-<script src="js/store.js?v=13"></script>
-<script src="js/ui.js?v=13"></script>
-<script src="js/upcoming.js?v=13"></script>
-<script src="js/money.js?v=13"></script>
-<script src="js/tasks.js?v=13"></script>
-<script src="js/today.js?v=13"></script>
-<script src="js/pay.js?v=13"></script>
-<script src="js/debts.js?v=13"></script>
-<script src="js/bank.js?v=13"></script>
-<script src="js/spending.js?v=13"></script>
-<script src="js/attack.js?v=13"></script>
-<script src="js/app.js?v=13"></script>
+<script src="js/config.js?v=14"></script>
+<script src="js/store.js?v=14"></script>
+<script src="js/ui.js?v=14"></script>
+<script src="js/upcoming.js?v=14"></script>
+<script src="js/money.js?v=14"></script>
+<script src="js/tasks.js?v=14"></script>
+<script src="js/today.js?v=14"></script>
+<script src="js/pay.js?v=14"></script>
+<script src="js/debts.js?v=14"></script>
+<script src="js/bank.js?v=14"></script>
+<script src="js/statement.js?v=14"></script>
+<script src="js/spending.js?v=14"></script>
+<script src="js/attack.js?v=14"></script>
+<script src="js/app.js?v=14"></script>
 </body>
 </html>

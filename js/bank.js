@@ -1,10 +1,12 @@
-// Reads the file your bank lets you download, and works out what each line was for.
+// Reads the CSV file your bank lets you download, and works out what each line was for. js/statement.js reads PDFs.
 //
-// Every month is one row in the list "spending": id '2026-12', {items: [[day, amount, text, how, account, category], ...]}.
+// Every month is one row in the list "spending": id '2026-12', {items: [[day, amount, text, how, account, category, from], ...]}.
 //   day       '03'                          amount    minus when it went out
 //   text      what the bank wrote           how       'Contactless Interac purchase', when the bank says
 //   account   'Chequing', 'Visa'            category  only when you picked one for this line alone
-// The row 'rules' holds what you picked for a whole place: {'TIM HORTONS': 'eat'}.
+//   from      'p' for a line out of a PDF statement
+// The row 'rules' holds what you picked for a whole place: {'TIM HORTONS': 'eat'}. The row 'statements' says which
+// PDF statements are in: {loaded: {'Visa|2026-10-06|2026-11-03|56809|33143': 24}}, the balances in cents and how many lines.
 // Account and card numbers are thrown away before anything is saved.
 const CATEGORIES = {
   home: 'Rent & home', debt: 'Debt', bills: 'Bills', food: 'Groceries', eat: 'Eating out', car: 'Car & transit', shop: 'Shopping', fun: 'Fun',
@@ -14,6 +16,7 @@ const CATEGORIES = {
 const BY_BANK = { move: 1, card: 1, fees: 1, pay: 1, debt: 1, send: 1, cash: 1 }; // told by how the bank words it, not by a shop's name
 const COMES_IN = { pay: 1, in: 1 }; // the rest is spending, except 'move', which isn't counted at all
 const CARD = /visa|master|credit|amex|american express/i;
+const accountName = t => /visa/i.test(t) ? 'Visa' : /master/i.test(t) ? 'Mastercard' : /chequ|check/i.test(t) ? 'Chequing' : /sav/i.test(t) ? 'Savings' : tidy(t) || 'Account';
 
 // The first match wins, so the exact names come before the general words.
 const words = list => new RegExp(`(^|[^A-Z0-9])(${list.replaceAll('~', '[A-Z]*')})(?![A-Z])`); // whole words; ~ lets a word go on
@@ -74,7 +77,7 @@ function readAmount(text) {
 }
 
 // Card numbers, account numbers and transfer codes go. The shop's name stays.
-const tidy = text => text.replace(/[ -]*\b\d{4,5}-\d{5,}\b/g, '').replace(/[ -]*[*xX]{2,}\d{2,}/g, '').replace(/\d{7,}/g, '').replace(/\s+/g, ' ').trim();
+const tidy = text => text.replace(/^[- ]+/, '').replace(/[ -]*\b\d{4,5}-\d{5,}\b/g, '').replace(/[ -]*[*xX]{2,}\d{2,}/g, '').replace(/\d{7,}/g, '').replace(/\s+/g, ' ').trim();
 const HOW = /purchase|refund|payment|deposit|transfer|withdrawal|\bfee\b|interest|insurance|cheque|reversal|debit|\bloan\b|\brent\b/i;
 
 // Gives {lines, left}: the lines as they're saved, with their month, and how many couldn't be used.
@@ -98,7 +101,7 @@ function readBankFile(text) {
     if (more && HOW.test(text)) { how = text; text = more; }
     else if (!more && /^(contactless |visa )?(interac|debit) [a-z ]+- ?\d{3,4} \S/i.test(text)) [, how, text] = /^(.*?- ?\d{3,4}) (.*)$/.exec(text);
     how = tidy(how).replace(/ ?- ?[A-Z]{0,2}\d+$/, '');
-    lines.push({ month: date.slice(0, 7), item: [date.slice(8), sum, tidy(text || '') || how || 'No name', how, tidy(r[at.account] || '') || 'Account'] });
+    lines.push({ month: date.slice(0, 7), item: [date.slice(8), sum, tidy(text || '') || how || 'No name', how, accountName(r[at.account] || '')] });
   }
   // Some card files count what you buy as plus. Buying happens far more often than paying it off, so turn those around.
   const card = lines.filter(l => CARD.test(l.item[4])), paid = card.filter(l => /payment|paiement/i.test(l.item[2]));
@@ -109,13 +112,13 @@ function readBankFile(text) {
 // ---- what a line was for ----
 const TOWNS = 'VANCOUVER|SURREY|BURNABY|RICHMOND|ABBOTSFORD|LANGLEY|COQUITLAM|DELTA|NEW WESTMINSTER|MAPLE RIDGE|CHILLIWACK|MISSION|WHITE ROCK|SQUAMISH|WHISTLER|VICTORIA|KELOWNA|KAMLOOPS|TORONTO|MISSISSAUGA|BRAMPTON|OTTAWA|MONTREAL|CALGARY|EDMONTON|WINNIPEG|HALIFAX';
 const TOWN = new RegExp(`(\\s*(NORTH |WEST |PORT |NOR|N\\.? |W\\.? )?(${TOWNS}))?\\s+(BC|AB|ON|QC|MB|SK|NS|NB|CA|CAN|WA|NY)$`);
-const NAMES = [[/^AMZN|^AMAZON(?! PRIME)/, 'AMAZON'], [/^UBER.*EATS/, 'UBER EATS'], [/^UBER/, 'UBER'], [/^APPLE\.COM/, 'APPLE'], [/^MCDONALD/, "MCDONALD'S"], [/^TIM HORTON/, 'TIM HORTONS'], [/^STARBUCKS/, 'STARBUCKS'],
+const NAMES = [[/^AMZN|^AMAZON(?! PRIME)/, 'AMAZON'], [/^UBER.*EATS/, 'UBER EATS'], [/^UBER/, 'UBER'], [/^APPLE\.COM/, 'APPLE'], [/^MCDONALD/, "MCDONALD'S"], [/^TIM HORTON|^HOSPITALITY-TIM/, 'TIM HORTONS'], [/^STARBUCKS/, 'STARBUCKS'],
   [/^COSTCO GAS/, 'COSTCO GAS'], [/^COSTCO/, 'COSTCO'], [/^WAL-?MART/, 'WALMART'], [/^REAL (CDN|CANADIAN)|^SUPERSTORE/, 'SUPERSTORE'], [/^SAVE ?-?ON/, 'SAVE-ON-FOODS'], [/^LONDON DRUGS/, 'LONDON DRUGS'], [/^CANADIAN TIRE(?! GAS)/, 'CANADIAN TIRE'], [/^DOLLARAMA/, 'DOLLARAMA'],
-  [/^NETFLIX/, 'NETFLIX'], [/^SPOTIFY/, 'SPOTIFY'], [/^STEAM/, 'STEAM'], [/^DOORDASH/, 'DOORDASH'], [/^SKIP ?THE/, 'SKIPTHEDISHES'], [/^CLAUDE|^ANTHROPIC/, 'CLAUDE'], [/^OPENAI|^CHATGPT/, 'CHATGPT'], [/^PAYMENT - THANK/, 'CARD PAYMENT'], [/^SAFEWAY/, 'SAFEWAY'], [/^SHELL/, 'SHELL'], [/^ESSO/, 'ESSO'], [/^PETRO/, 'PETRO-CANADA'], [/^CHEVRON/, 'CHEVRON'], [/^SHOPPERS/, 'SHOPPERS'], [/^COMPASS/, 'COMPASS CARD']];
+  [/^NETFLIX/, 'NETFLIX'], [/^SPOTIFY/, 'SPOTIFY'], [/^STEAM/, 'STEAM'], [/^DOORDASH/, 'DOORDASH'], [/^SKIP ?THE/, 'SKIPTHEDISHES'], [/^CLAUDE|^ANTHROPIC/, 'CLAUDE'], [/^OPENAI|^CHATGPT/, 'CHATGPT'], [/^(AUTOMATIC )?PAYMENT ?- ?THANK/, 'CARD PAYMENT'], [/^CANVA/, 'CANVA'], [/^SAFEWAY/, 'SAFEWAY'], [/^SHELL/, 'SHELL'], [/^ESSO/, 'ESSO'], [/^PETRO/, 'PETRO-CANADA'], [/^CHEVRON/, 'CHEVRON'], [/^SHOPPERS/, 'SHOPPERS'], [/^COMPASS/, 'COMPASS CARD']];
 const known = new Map(); // names are worked out once
 function placeOf(text) {
   if (known.has(text)) return known.get(text);
-  let t = text.toUpperCase().replace(/^(SQ|TST|SP|PY|PP|PAYPAL|IC|DD|CKE|LS|WWW)[ .]?\*\s*/, '').replace(TOWN, '').replace(/(\s*#|\s+NO\.?|\s+STORE) ?\d+.*$/, '').replace(/\*(?=\S*\d)\S*/, '').replace(/\b\d{3}-\d{3}-\d{4}\b.*$/, '').replace(/\s+(?=[A-Z]*\d)(?=\d*[A-Z])[A-Z\d]{6,}\b.*$/, '').replace(/\s+[A-Z]{0,3}\d{3,}[A-Z\d]*$/, '').replace(TOWN, '').replace(/[*\-/ ]+$/, '').trim();
+  let t = text.toUpperCase().replace(/^(SQ|TST|SP|PY|PP|PAYPAL|IC|DD|CKE|LS|WWW)[ .]?\*\s*|^DD\/|^SP (?=\S)/, '').replace(TOWN, '').replace(/(\s*#|\s+NO\.?|\s+STORE) ?\d+.*$/, '').replace(/\*(?=\S*\d)\S*/, '').replace(/\b\d{3}-\d{3}-\d{4}\b.*$/, '').replace(/\s+(?=[A-Z]*\d)(?=\d*[A-Z])[A-Z\d]{6,}\b.*$/, '').replace(/\s+[A-Z]{0,3}\d{3,}[A-Z\d]*$/, '').replace(TOWN, '').replace(/[*\-/ ]+$/, '').trim();
   for (const [is, name] of NAMES) if (is.test(t)) { t = name; break; }
   known.set(text, t ||= text.toUpperCase());
   return t;
@@ -123,12 +126,13 @@ function placeOf(text) {
 const showName = place => place.toLowerCase().replace(/(^|[\s\-&./(])([a-z])/g, (all, before, c) => before + c.toUpperCase())
   .replace(/\bMcd/g, 'McD').replace(/\b(Bc|Td|Rbc|Icbc|Iga|Kfc|Usa|Atm|Ikea|Mec|Bcaa|Nsf|Gst|Ymca)\b/g, w => w.toUpperCase());
 
-// cards: whether a card's own file is loaded too. bills: what Dash already knows is due.
-function sortOut(item, place, cards, bills) {
+// covered: whether your RBC card's own lines for that time are loaded too. bills: what Dash already knows is due.
+function sortOut(item, place, covered, bills) {
   const [, sum, text, how, account] = item, all = `${how} ${text}`.toUpperCase(), shop = `${place} ${text.toUpperCase()}`, onCard = CARD.test(account);
   if (onCard && sum > 0 && /PAYMENT|PAIEMENT/.test(all)) return 'move';
   let cat = (SORTING.find(([c, is]) => is.test(BY_BANK[c] ? all : shop)) || ['other'])[0];
-  if (cat === 'card') return cards ? 'move' : 'debt'; // what you bought is in the card's own file
+  if (cat === 'card') return covered && /RBC|ROYAL/.test(all) ? 'move' : 'debt'; // what you bought is in the card's own lines
+  if (sum > 0 && (onCard && cat !== 'pay' || /REFUND|CORRECTION|REVERS|CANCEL|RETURN/.test(how.toUpperCase()))) return cat; // money back, not money earned
   if (sum > 0) return cat === 'move' ? cat : cat === 'pay' || bills.some(b => b.income && cat !== 'send' && Math.abs(b.amount - sum) <= b.amount * .03) ? 'pay' : ['send', 'other', 'cash', 'fees', 'debt'].includes(cat) ? 'in' : cat; // money back from a shop counts against that shop
   if (cat === 'pay') cat = 'other';
   // Rent sent by e-Transfer, or a car payment with an odd name: the amount gives it away
@@ -136,16 +140,63 @@ function sortOut(item, place, cards, bills) {
   return cat;
 }
 
-// Adds what's new to each month. Loading the same file twice, or two that overlap, never counts a line twice:
-// if the file has a line three times and the month has it once, two are added.
-function addLines(months, lines) {
-  const out = {}, key = x => x.slice(0, 5).join('|');
-  let added = 0;
-  for (const l of lines) (out[l.month] ||= { items: [...(months[l.month] || [])], inFile: {}, have: {} }).inFile[key(l.item)] = 0;
-  for (const m in out) for (const x of out[m].items) out[m].have[key(x)] = (out[m].have[key(x)] || 0) + 1;
-  for (const l of lines) {
-    const m = out[l.month], k = key(l.item);
-    if (++m.inFile[k] > (m.have[k] || 0)) { m.items.push(l.item); added++; }
+// ---- putting lines in their months, each one once ----
+const statementKey = s => [s.account, s.from, s.to, s.opening, s.closing].join('|');
+
+// Pairs up two sorted lists of days, no more than far apart: as many pairs as there can be, then the closest ones.
+// Gives the places in a that found a partner.
+function pairUp(a, b, far) {
+  if (!b.length) return [];
+  const best = Array.from({ length: a.length + 1 }, () => new Float64Array(b.length + 1)), pair = (i, j) => Math.abs(a[i] - b[j]) <= far ? best[i + 1][j + 1] + 1e6 - Math.abs(a[i] - b[j]) : -1;
+  for (let i = a.length - 1; i >= 0; i--) for (let j = b.length - 1; j >= 0; j--) best[i][j] = Math.max(best[i + 1][j], best[i][j + 1], pair(i, j));
+  const out = [];
+  for (let i = 0, j = 0; i < a.length && j < b.length;) if (best[i][j] === pair(i, j)) { out.push(i++); j++; } else if (best[i][j] === best[i + 1][j]) i++; else j++;
+  return out;
+}
+
+// Gives {months, loaded, fresh, added, had} with everything new put in.
+//   CSV files can overlap. If a file has a line three times and the month has it once, two are added.
+//   A statement is in or it isn't: a purchase is only ever in one of them.
+//   A CSV and a statement can hold the same purchase, worded differently, and on a card a few days apart.
+function addFiles(months, loaded, statements, files) {
+  const out = { ...months }, touched = new Set();
+  let added = 0, had = 0;
+  const put = l => { if (!touched.has(l.month)) { touched.add(l.month); out[l.month] = [...(out[l.month] || [])]; } out[l.month].push(l.item); added++; };
+  // Puts in the lines that have no twin in the other kind of file
+  const putNew = (lines, other) => {
+    const by = {}, slot = k => by[k] ||= { mine: [], theirs: [] }, number = date => Math.round(day(date) / 864e5);
+    for (const l of lines) slot(l.item[1] + l.item[4]).mine.push({ l, at: number(l.month + '-' + l.item[0]) });
+    for (const m in out) for (const x of out[m]) if (other(x) && by[x[1] + x[4]]) by[x[1] + x[4]].theirs.push(number(m + '-' + x[0]));
+    const twins = new Set();
+    for (const k in by) {
+      const mine = by[k].mine.sort((a, b) => a.at - b.at), pairs = pairUp(mine.map(o => o.at), by[k].theirs.sort((a, b) => a - b), CARD.test(k) ? 5 : 3);
+      for (const i of pairs) twins.add(mine[i].l);
+    }
+    had += twins.size;
+    for (const l of lines) if (!twins.has(l)) put(l);
+  };
+  const now = { ...loaded }, fresh = statements.filter(s => { const k = statementKey(s); if (k in now) { had += s.lines.length; return false; } now[k] = s.lines.length; return true; });
+  putNew(fresh.flatMap(s => s.lines), x => x[6] !== 'p');
+
+  const key = (m, x) => m + '|' + x.slice(0, 5).join('|');
+  for (const lines of files) {
+    const have = {}, inFile = {};
+    for (const m in out) for (const x of out[m]) if (x[6] !== 'p') have[key(m, x)] = (have[key(m, x)] || 0) + 1;
+    const unseen = lines.filter(l => { const k = key(l.month, l.item); inFile[k] = (inFile[k] || 0) + 1; return inFile[k] > (have[k] || 0); });
+    had += lines.length - unseen.length;
+    putNew(unseen, x => x[6] === 'p');
   }
-  return { months: Object.fromEntries(Object.entries(out).map(([m, o]) => [m, o.items.sort((a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0))])), added, had: lines.length - added };
+  for (const m of touched) out[m].sort((a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0));
+  return { months: Object.fromEntries([...touched].map(m => [m, out[m]])), loaded: now, fresh, added, had };
+}
+
+// Stretches with no statement between two that are there: [['Visa', from, to], ...]
+function missingBetween(loaded) {
+  const by = {}, out = [];
+  for (const k in loaded) { const [account, from, to] = k.split('|'); (by[account] ||= []).push([from, to]); }
+  for (const account in by) {
+    let end = null;
+    for (const [from, to] of by[account].sort((a, b) => (a[0] < b[0] ? -1 : 1))) { if (end && between(end, from) > 4) out.push([account, shift(end, 1), shift(from, -1)]); if (!end || to > end) end = to; }
+  }
+  return out;
 }

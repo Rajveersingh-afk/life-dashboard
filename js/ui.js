@@ -51,6 +51,8 @@ function toast(text, undo) {
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => { box.hidden = true; }, undo ? 9000 : 5000);
 }
+// Stays until the next message
+function busy(text) { clearTimeout(toastTimer); fill($('toast'), el('span', {}, text)); $('toast').hidden = false; }
 const NOT_SAVED = 'That did not save. Check your connection and try again.';
 
 // ---- the pop-up form ----

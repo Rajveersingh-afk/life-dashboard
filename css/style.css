@@ -69,7 +69,7 @@ main { max-width: 1320px; margin: 0 auto; padding: 6px 14px calc(78px + env(safe
 
 /* ---- the first screen: the lines, the wires and the core ---- */
 #view-today { position: relative; isolation: isolate; }
-#view-today::before { content: ""; position: fixed; inset: 0; z-index: -1; background: url(../img/rays.svg?v=13) calc(var(--cx, 50vw) - var(--rays) / 2) calc(var(--cy, 40vh) - var(--rays) / 2) / var(--rays) var(--rays) no-repeat; opacity: calc(.36 + .5 * var(--power, 0)); transition: opacity .8s; pointer-events: none; }
+#view-today::before { content: ""; position: fixed; inset: 0; z-index: -1; background: url(../img/rays.svg?v=14) calc(var(--cx, 50vw) - var(--rays) / 2) calc(var(--cy, 40vh) - var(--rays) / 2) / var(--rays) var(--rays) no-repeat; opacity: calc(.36 + .5 * var(--power, 0)); transition: opacity .8s; pointer-events: none; }
 #stage { position: relative; display: grid; grid-template: "lines lines" auto "stats core" auto / minmax(0, 1fr) auto; gap: 8px 12px; }
 #wires { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; }
 #wires path { fill: none; stroke: #4a0d15; stroke-width: 2; }
@@ -219,6 +219,21 @@ main { max-width: 1320px; margin: 0 auto; padding: 6px 14px calc(78px + env(safe
 .pair.shown::after { content: ""; position: absolute; inset: auto 12% -4px; height: 3px; background: var(--light); }
 
 /* ---- spending: one beam that splits into where it went ---- */
+#sp-bars { display: grid; grid-template-columns: auto repeat(12, minmax(0, 1fr)); gap: 2px; margin: 0 0 14px; }
+#sp-bars button { min-height: 0; height: 68px; padding: 0; border: 0; border-bottom: 2px solid #2b0a0f; }
+#sp-bars .year { align-self: end; height: 44px; margin-right: 6px; padding: 0 7px; font-size: 15px; }
+#sp-bars .mo { display: grid; grid-template-rows: 1fr 18px; justify-items: center; }
+#sp-bars .mo span { position: relative; width: min(70%, 34px); height: 100%; }
+#sp-bars i { position: absolute; inset: auto 0 0; background: #6d0f1b; }
+#sp-bars u { position: absolute; inset: auto -2px 0; height: 2px; background: var(--in); }
+#sp-bars small { line-height: 18px; }
+#sp-bars [aria-pressed=true] { border-color: var(--hot); color: #fff; }
+#sp-bars [aria-pressed=true] i { background: var(--light); }
+#sp-bars [aria-pressed=true] small { color: #fff; }
+.said { margin: 4px 0 0; padding: 0; list-style: none; }
+.said li { padding: 7px 0; border-top: 1px solid #26080c; font-size: 15px; overflow-wrap: anywhere; }
+.said small { display: block; color: var(--amber); }
+#form h3 { margin: 0; font-weight: 500; font-size: 15px; }
 .split { display: grid; gap: 22px; }
 .side { display: grid; align-content: start; gap: 22px; }
 #flow { position: relative; }
@@ -274,10 +289,11 @@ main { max-width: 1320px; margin: 0 auto; padding: 6px 14px calc(78px + env(safe
 #sp-choose .icon { width: 40px; height: 40px; margin-bottom: 6px; color: var(--hot); }
 #sp-choose b { font-size: 20px; }
 #sp-choose span { color: var(--quiet); }
-#sp-empty ol { margin: 20px 0 14px; padding-left: 22px; }
-#sp-empty li { padding: 3px 0; }
+#sp-empty ul { margin: 20px 0 14px; padding-left: 20px; }
+#sp-empty li { padding: 4px 0; }
+#sp-empty li::marker { color: var(--light); }
 .dropping::after { content: "Drop it"; position: fixed; inset: 0; z-index: 9; display: grid; place-items: center; border: 2px solid var(--hot); background: #000000d9; font-size: 34px; pointer-events: none; }
-.loading #load-file, .loading #sp-choose { opacity: .4; pointer-events: none; }
+.loading #load-file, .loading #sp-choose, .loading #sp-full { opacity: .4; pointer-events: none; }
 
 /* ---- debts ---- */
 #totals { display: grid; grid-template-columns: repeat(3, auto); justify-content: space-between; align-items: end; gap: 6px 14px; padding: 12px 0 14px; color: var(--quiet); font-size: 14px; }
@@ -307,7 +323,7 @@ mark { justify-self: start; padding: 0 7px; border: 1px solid var(--amber); back
 /* ---- attack mode ---- */
 #attack { width: 100vw; max-width: none; height: 100dvh; max-height: none; margin: 0; padding: 12px 16px calc(24px + env(safe-area-inset-bottom)); border: 0; background: #000; color: var(--text); overflow: hidden; }
 #attack[open] { display: grid; grid-template-rows: auto 1fr auto; justify-items: center; align-items: center; gap: 10px; }
-#attack::before { content: ""; position: absolute; inset: 0; z-index: -1; background: url(../img/rays.svg?v=13) 50% 50% / var(--rays) var(--rays) no-repeat; opacity: .5; }
+#attack::before { content: ""; position: absolute; inset: 0; z-index: -1; background: url(../img/rays.svg?v=14) 50% 50% / var(--rays) var(--rays) no-repeat; opacity: .5; }
 #attack.running::before { opacity: 1; }
 #attack-close { position: absolute; top: 8px; right: 8px; }
 #burn { --size: min(78vw, 56dvh, 460px); grid-area: 2 / 1; }
@@ -354,7 +370,7 @@ details .field + *, details fieldset { margin-top: 14px; }
 .locked > :not(#login) { display: none !important; }
 .locked::after { display: none; }
 #login { position: relative; isolation: isolate; display: grid; align-content: center; max-width: 380px; min-height: 100dvh; margin: 0 auto; padding: 20px; }
-#login::before { content: ""; position: fixed; inset: 0; z-index: -1; background: url(../img/rays.svg?v=13) 50% 50% / var(--rays) var(--rays) no-repeat; opacity: .6; }
+#login::before { content: ""; position: fixed; inset: 0; z-index: -1; background: url(../img/rays.svg?v=14) 50% 50% / var(--rays) var(--rays) no-repeat; opacity: .6; }
 #login h1 { font-weight: 300; font-size: 56px; text-align: center; text-shadow: 0 0 30px #d3182c; }
 #login .field { margin-top: 16px; }
 #login-problem { min-height: 24px; margin-top: 10px; color: var(--amber); font-weight: 500; }
@@ -396,6 +412,9 @@ details .field + *, details fieldset { margin-top: 14px; }
   .cell { min-height: 72px; padding: 5px; font-size: 14px; }
   .split { grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr); gap: 22px clamp(24px, 3vw, 48px); align-items: start; }
   .find { margin-top: 28px; }
+  #sp-bars { gap: 6px; margin-bottom: 20px; }
+  #sp-bars button { height: 84px; }
+  #sp-bars .year { font-size: 18px; margin-right: 12px; }
   .find input { flex: 0 1 280px; margin-left: auto; }
   #sp-list { columns: 2; column-gap: clamp(24px, 3vw, 48px); }
   #sp-list > * { break-inside: avoid; }

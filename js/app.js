@@ -4,7 +4,7 @@ let view = 'today';
 const loaded = () => tasks && days && entries && coming && debts && bank;
 
 function draw() {
-  if (!loaded()) return;
+  if (!loaded() || loading) return;
   const focus = document.activeElement?.id, s = scoreOn(today), soon = dueFrom(coming, today, shift(today, 3)).filter(urgent).length;
   badge('today', s.of - s.got, `${s.of - s.got} left today`); badge('money', soon, `${soon} due in 3 days`);
   ({ today: drawToday, money: drawMoney, spending: drawSpending, debts: drawDebts })[view]();
@@ -106,7 +106,7 @@ start((place, failed) => {
   store.watch('dates', got(rows => { coming = dated(rows); lines = null; }), failed);
   store.watch('spending', got(rows => {
     const { id, ...rules } = rows.find(r => r.id === 'rules') || {};
-    picks = rules; lines = null;
+    picks = rules; inside = rows.find(r => r.id === 'statements')?.loaded || {}; lines = null;
     bank = Object.fromEntries(rows.filter(r => /^\d{4}-\d\d$/.test(r.id) && r.items?.length).map(r => [r.id, r.items]));
   }), failed);
   store.watch('debts', got(rows => { debts = rows; }), failed);
