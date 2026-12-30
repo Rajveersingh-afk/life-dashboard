@@ -1,0 +1,117 @@
+// Puts the screens together: moving between them, the + button, shortcuts, and loading.
+const VIEWS = ['today', 'money', 'debts'];
+let view = 'today';
+const loaded = () => tasks && days && entries && coming && debts;
+
+function draw() {
+  if (!loaded()) return;
+  const focus = document.activeElement?.id, s = scoreOn(today), soon = dueFrom(coming, today, shift(today, 3)).filter(urgent).length;
+  badge('today', s.of - s.got, `${s.of - s.got} left today`); badge('money', soon, `${soon} due in 3 days`);
+  ({ today: drawToday, money: drawMoney, debts: drawDebts })[view]();
+  if (focus && document.activeElement?.id !== focus) $(focus)?.focus({ preventScroll: true });
+}
+function badge(name, n, label) {
+  const mark = $('badge-' + name);
+  mark.hidden = !n; mark.textContent = n; mark.title = label;
+}
+
+function show() {
+  const name = location.hash.slice(1);
+  view = VIEWS.includes(name) ? name : 'today';
+  for (const v of VIEWS) {
+    $('view-' + v).hidden = v !== view;
+    if (v === view) $('go-' + v).setAttribute('aria-current', 'page'); else $('go-' + v).removeAttribute('aria-current');
+  }
+  scrollTo(0, 0);
+  draw();
+}
+addEventListener('hashchange', () => {
+  const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  if (document.startViewTransition && !calm) document.startViewTransition(show); else show();
+});
+
+// The + button: anything, from anywhere
+function openAdd() {
+  if (!loaded()) return;
+  const late = view === 'money' && payDay, date = late || today;
+  const tile = (name, text, go) => el('button', { type: 'button', class: 'add', onclick: go }, icon(name), el('span', {}, text));
+  openForm({ title: 'Add', body: [el('div', { class: 'adds' },
+    tile('in', 'Money in', () => editMoney(store, debts, null, 'in', date <= today ? date : today)),
+    tile('out', 'Money out', () => editMoney(store, debts, null, 'out', date <= today ? date : today)),
+    tile('hit', 'Pay a debt', () => editMoney(store, debts, null, 'debt', date <= today ? date : today)),
+    tile('calendar', 'Coming up', () => editUpcoming(store, debts, null, date >= today ? date : today)),
+    tile('today', 'Task', () => editTask()),
+    tile('card', 'Debt', () => editDebt()))] });
+}
+
+function openMore() {
+  if (!loaded()) return;
+  const keys = [['T M D', 'Today, Money, Debts'], ['1 2 3', 'Mark a task'], ['A', 'Attack mode'], ['N', 'Add'], ['← →', 'Back and forward']];
+  const where = { claude: 'Saved to your Claude account.', account: 'Saved to your account, on every device you sign in to.', browser: 'Saved in this browser only.' };
+  openForm({ title: 'Dash', body: [
+    el('p', { class: 'hint' }, where[store.where]),
+    el('button', { type: 'button', class: 'wide', onclick: () => openMove(store) }, 'Move my data'),
+    store.signOut && el('button', { type: 'button', class: 'wide', onclick: store.signOut }, 'Sign out'),
+    el('dl', { class: 'keys' }, ...keys.flatMap(([k, what]) => [el('dt', {}, k), el('dd', {}, what)]))].filter(Boolean) });
+}
+
+// Shortcuts, off while you're typing or a form is open
+addEventListener('keydown', e => {
+  if (e.ctrlKey || e.metaKey || e.altKey || !loaded() || document.querySelector('dialog[open]') || /INPUT|TEXTAREA|SELECT/.test(e.target.tagName)) return;
+  const k = e.key.toLowerCase(), n = Number(k);
+  if (k === 't') location.hash = 'today';
+  else if (k === 'm') location.hash = 'money';
+  else if (k === 'd') location.hash = 'debts';
+  else if (k === 'n' || k === '+') openAdd();
+  else if (k === 'a') openAttack();
+  else if (k === 'arrowleft' && view !== 'debts') $(view === 'money' ? 'month-back' : 'day-back').click();
+  else if (k === 'arrowright' && view !== 'debts') $(view === 'money' ? 'month-next' : 'day-next').click();
+  else if (view === 'today' && n >= 1 && scoreOn(shown).planned[n - 1]) toggle(scoreOn(shown).planned[n - 1], shown);
+  else return;
+  e.preventDefault();
+});
+
+$('quick').onclick = openAdd;
+$('more').onclick = openMore;
+$('day-back').onclick = () => { if (loaded()) { shown = shift(shown, -1); draw(); } };
+$('day-next').onclick = () => { if (loaded() && shown < today) { shown = shift(shown, 1); draw(); } };
+$('day-now').onclick = () => { shown = today; draw(); };
+$('edit-tasks').onclick = () => { editing = !editing; draw(); };
+$('month-back').onclick = () => { if (loaded()) { month = moveMonth(month, -1); payDay = null; draw(); } };
+$('month-next').onclick = () => { if (loaded()) { month = moveMonth(month, 1); payDay = null; draw(); } };
+$('month-now').onclick = () => { month = today.slice(0, 7); payDay = null; draw(); };
+$('core').onclick = () => loaded() && openAttack();
+$('burn').onclick = startSprint;
+$('attack-stop').onclick = () => sprint && endSprint(false);
+$('attack-close').onclick = () => $('attack').close();
+$('attack').addEventListener('close', () => draw());
+new ResizeObserver(() => { if (loaded() && view === 'today') drawToday(); }).observe($('view-today'));
+
+show();
+start((place, failed) => {
+  store = place;
+  const reopen = k => k.kind === 'task' ? editTask(k.id) : k.kind === 'debt' ? editDebt(k.id, k.group)
+    : k.kind === 'due' ? editUpcoming(store, debts, coming.find(d => d.id === k.id), k.date) : k.kind === 'money' && editMoney(store, debts, entries.find(e => e.id === k.id));
+  let first = true;
+  const got = set => rows => { set(rows); if (!loaded()) return; document.body.classList.remove('waiting'); draw(); if (first) { first = false; resumeSprint(); putBack(reopen); } };
+  const dated = rows => rows.filter(x => /^\d{4}-\d\d-\d\d$/.test(x.date));
+  store.watch('activities', got(rows => { tasks = rows.filter(t => t.plan?.length).sort((a, b) => (a.order || 0) - (b.order || 0)); }), failed);
+  store.watch('days', got(rows => { days = Object.fromEntries(rows.map(d => [d.id, d])); }), failed);
+  store.watch('money', got(rows => { entries = dated(rows); }), failed);
+  store.watch('dates', got(rows => { coming = dated(rows); }), failed);
+  store.watch('debts', got(rows => { debts = rows; }), failed);
+
+  // The time left keeps running, and past midnight the page moves on to the new day.
+  const beat = () => {
+    if (!loaded()) return;
+    if (today !== now()) {
+      const was = today; today = now();
+      if (shown === was) shown = today;
+      if (month === was.slice(0, 7)) month = today.slice(0, 7);
+      if (payDay && payDay < today) payDay = null;
+      draw();
+    } else if (view === 'today' && shown === today && !sprint) drawCore();
+  };
+  setInterval(beat, 30000);
+  document.addEventListener('visibilitychange', beat);
+});

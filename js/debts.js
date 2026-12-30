@@ -1,37 +1,37 @@
-// The debts page: the total, my debt and parents' debt, and dates coming up.
-let store, debts, dates;
-
+// Debts, smallest first, each with what's left of it as a bar that shrinks as you pay.
 const isParents = d => d.group === 'parents';
 const owed = list => Math.round(list.reduce((sum, d) => sum + (d.owed || 0), 0));
 
 function drawDebts() {
-  const mine = debts.filter(d => !isParents(d)), parents = debts.filter(isParents);
+  const mine = debts.filter(d => !isParents(d)), parents = debts.filter(isParents), known = debts.filter(d => d.owed != null);
+  const paid = known.reduce((sum, d) => sum + Math.max(0, (d.start || 0) - d.owed), 0), began = known.reduce((sum, d) => sum + (d.start || 0), 0);
   $('total').textContent = money(owed(mine) + owed(parents));
   $('mine-total').textContent = money(owed(mine));
   $('parents-total').textContent = money(owed(parents));
-
-  const known = debts.filter(d => d.owed != null);
-  const paid = known.reduce((sum, d) => sum + Math.max(0, (d.start || 0) - d.owed), 0);
-  const missing = debts.length - known.length;
-  $('status').textContent = [
-    paid >= 1 && money(paid) + ' paid off so far.',
-    missing && plural(missing, 'debt') + (missing === 1 ? ' still needs' : ' still need') + ' an amount.'
-  ].filter(Boolean).join(' ');
-
-  // Paid-off debts drop to the bottom of their list.
-  const order = (a, b) => (a.owed === 0) - (b.owed === 0) || (a.order || 0) - (b.order || 0);
-  fill($('mine'), mine.length ? mine.sort(order).map(debtRow) : el('p', { class: 'empty' }, 'No debts here yet.'),
-    !debts.length && store.where === 'browser' && el('button', { type: 'button', class: 'wide main', onclick: () => openMove(store, true) }, 'Load my data'));
-  fill($('parents'), parents.length ? parents.sort(order).map(debtRow) : el('p', { class: 'empty' }, 'No debts here yet.'));
+  $('paid-total').textContent = money(paid);
+  $('paid-bar').style.width = (began ? 100 * paid / began : 0) + '%';
+  const rank = d => d.owed == null ? -1 : d.owed === 0 ? Infinity : d.owed, order = (a, b) => rank(a) - rank(b) || (a.order || 0) - (b.order || 0);
+  fill($('mine'), mine.length ? mine.sort(order).map(debtTile) : [el('p', { class: 'empty' }, 'No debts here yet.'),
+    !debts.length && store.where === 'browser' && el('button', { type: 'button', class: 'wide main', onclick: () => openMove(store, true) }, 'Load my data')]);
+  fill($('parents'), parents.sort(order).map(debtTile));
+  $('parents-box').hidden = !parents.length;
 }
 
-function debtRow(d) {
-  const bar = el('span', { class: 'bar' }, el('i'));
-  bar.firstChild.style.width = (d.owed != null && d.start > 0 ? 100 * Math.max(0, d.start - d.owed) / d.start : 0) + '%';
-  return el('button', { type: 'button', class: 'row' + (d.owed === 0 ? ' done' : ''), onclick: () => editDebt(d.id) },
-    el('span', { class: 'top' }, el('span', {}, d.name),
-      d.owed == null ? el('mark', {}, 'Add amount') : el('b', {}, d.owed === 0 ? 'Paid off' : money(d.owed))),
-    d.note && el('small', {}, d.note), bar);
+function debtTile(d) {
+  const target = aimed()?.id === d.id, bar = el('span', { class: 'hp' }, el('i')), next = dueFrom(coming, today, shift(today, 400)).find(x => x.d.debt === d.id);
+  bar.firstChild.style.width = (d.owed != null && d.start > 0 ? Math.min(100, 100 * d.owed / d.start) : d.owed ? 100 : 0) + '%';
+  return el('div', { class: 'tile' + (d.owed === 0 ? ' done' : '') + (target ? ' target' : '') },
+    el('button', { type: 'button', class: 'open', onclick: () => editDebt(d.id) },
+      el('span', { class: 'top' }, el('span', {}, d.name), d.owed == null ? el('mark', {}, 'Add amount') : el('b', {}, d.owed === 0 ? 'Paid off' : money(d.owed))), bar,
+      el('span', { class: 'foot' }, el('small', { title: d.note || null }, d.note || ''), next && el('em', { class: urgent(next) && 'soon' }, `${money(next.amount)} ${away(next.date)}`))),
+    d.owed > 0 && !isParents(d) && el('button', { type: 'button', class: 'aimer', title: 'Make this the target', 'aria-label': `Make ${d.name} the target`, 'aria-pressed': String(target), onclick: () => aimAt(d) }, icon('aim')));
+}
+
+async function aimAt(d) {
+  try {
+    for (const old of debts.filter(x => x.target && x.id !== d.id)) await store.merge('debts', old.id, { target: false });
+    await store.merge('debts', d.id, { target: !d.target });
+  } catch { toast(NOT_SAVED); }
 }
 
 // id for a debt that exists, group ('mine' or 'parents') for a new one
@@ -76,33 +76,3 @@ function removeItem(list, item) {
   const { id, ...before } = item;
   store.remove(list, id).then(() => { closeForm(); toast(`${item.name} removed.`, () => store.set(list, id, before)); }, () => problem(NOT_SAVED));
 }
-
-function drawDates() {
-  const list = [...dates].sort((a, b) => (a.date < b.date ? -1 : 1));
-  fill($('dates'), list.length ? list.map(d => {
-    const n = between(now(), d.date);
-    return el('button', { type: 'button', class: 'row date' + (n <= 3 && !d.income ? ' soon' : ''), onclick: () => editUpcoming(store, debts, d) },
-      el('span', {}, el('b', {}, n === 0 ? 'Now' : String(Math.abs(n))),
-        el('small', {}, n === 0 ? 'today' : (Math.abs(n) === 1 ? 'day' : 'days') + (n < 0 ? ' ago' : ''))),
-      el('span', {}, el('span', { class: 'top' }, el('span', { class: 'name' }, d.name), isMoney(d) && el('b', {}, (d.income ? '+' : '−') + money(stillDue(d)))),
-        el('small', {}, [(d.about ? 'Around ' : '') + say(d.date, { weekday: d.about ? undefined : 'short', month: 'short', day: 'numeric' }),
-          d.repeat && REPEATS[d.repeat], d.note].filter(Boolean).join('. '))));
-  }) : el('p', { class: 'empty' }, 'Nothing coming up.'));
-}
-
-start((place, failed) => {
-  store = place;
-  const both = () => {
-    if (!debts || !dates) return;
-    wake();
-    putBack(k => k.kind === 'debt' ? editDebt(k.id, k.group) : k.kind === 'due' && (!k.id || dates.some(d => d.id === k.id)) && editUpcoming(store, debts, dates.find(d => d.id === k.id)));
-  };
-  store.watch('debts', rows => { debts = rows; drawDebts(); both(); }, failed);
-  store.watch('dates', rows => { dates = rows; drawDates(); both(); }, failed);
-  $('add-mine').onclick = () => editDebt(null, 'mine');
-  $('add-parents').onclick = () => editDebt(null, 'parents');
-  $('add-date').onclick = () => editUpcoming(store, debts);
-  // Left open overnight, "in 2 days" still has to turn into "in 1 day".
-  let today = now();
-  setInterval(() => { if (dates && today !== now()) { today = now(); drawDates(); } }, 30000);
-});

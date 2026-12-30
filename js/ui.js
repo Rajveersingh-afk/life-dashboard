@@ -1,4 +1,4 @@
-// Small helpers both pages share: building elements, money, dates, the pop-up form,
+// Small helpers every screen shares: building elements, money, dates, the pop-up form,
 // the undo message, and moving data between devices.
 const $ = id => document.getElementById(id);
 
@@ -14,6 +14,14 @@ const el = (tag, props = {}, ...kids) => {
   return node;
 };
 const fill = (node, ...kids) => node.replaceChildren(...kids.flat().filter(Boolean));
+// The same for drawings, and an icon from the set at the top of index.html
+const svg = (tag, props = {}, ...kids) => {
+  const node = document.createElementNS('http://www.w3.org/2000/svg', tag);
+  for (const [k, v] of Object.entries(props)) if (v != null && v !== false) node.setAttribute(k, v);
+  node.append(...kids.filter(Boolean));
+  return node;
+};
+const icon = name => svg('svg', { class: 'icon', 'aria-hidden': 'true' }, svg('use', { href: '#i-' + name }));
 const plural = (n, word, many = word + 's') => n.toLocaleString('en-CA') + ' ' + (n === 1 ? word : many);
 
 const money = n => (n < 0 ? '−$' : '$') + Math.abs(Math.round(n)).toLocaleString('en-CA');
@@ -73,6 +81,8 @@ const picked = name => document.querySelector(`input[name="${name}"]:checked`)?.
 
 $('form').addEventListener('close', () => { form = null; });
 $('form-close').onclick = closeForm;
+// A tap outside closes it, unless there's something to fill in
+$('form').addEventListener('click', e => { if (e.target === $('form') && !form?.save && e.clientY < $('form').getBoundingClientRect().top) closeForm(); });
 $('form').firstElementChild.onsubmit = async e => {
   e.preventDefault();
   if (!form?.save) return;
@@ -136,7 +146,7 @@ function openMove(store, just) {
 const signedIn = place => new Promise(done => {
   const wrong = el('p', { id: 'login-problem', role: 'alert' });
   const button = el('button', { class: 'wide main' }, 'Sign in');
-  const login = el('main', { id: 'login' }, el('section', { class: 'frame' }, el('h1', {}, 'Dash'), el('p', { class: 'about' }, 'Sign in to see your numbers.'), el('form', { onsubmit: async e => {
+  const login = el('div', { id: 'login', role: 'main' }, el('h1', {}, 'Dash'), el('form', { onsubmit: async e => {
     e.preventDefault();
     button.disabled = true; wrong.textContent = '';
     try {
@@ -147,14 +157,12 @@ const signedIn = place => new Promise(done => {
       button.disabled = false;
     }
   } }, field('login-email', 'Email', { type: 'email', autocomplete: 'username', required: true }),
-  field('login-password', 'Password', { type: 'password', autocomplete: 'current-password', required: true }), wrong, button)));
+  field('login-password', 'Password', { type: 'password', autocomplete: 'current-password', required: true }), wrong, button));
   document.body.classList.add('locked');
-  document.querySelector('nav').after(login);
+  document.body.prepend(login);
 });
 
 // ---- starting a page ----
-// Buttons marked data-wait stay off until the saved data has arrived.
-const wake = () => document.querySelectorAll('[data-wait]').forEach(b => { b.disabled = false; b.removeAttribute('data-wait'); });
 // start(store => ...) runs once saving works. Shows why when it doesn't.
 async function start(run) {
   const status = $('status');
@@ -168,13 +176,6 @@ async function start(run) {
   if (store.signIn) { clearTimeout(slow); store = await signedIn(store); }
   const { watch } = store;
   store.watch = (list, show, fail) => watch(list, rows => { clearTimeout(slow); show(rows); }, fail);
-  $('where').textContent = store.where === 'claude'
-    ? 'Saved to your Claude account, on every device you sign in to.'
-    : store.where === 'account' ? 'Saved to your account, on every device you sign in to.'
-    : 'Saved in this browser only.';
-  if (store.signOut) $('move').after(el('button', { type: 'button', onclick: store.signOut }, 'Sign out'));
-  $('move').hidden = false;
-  $('move').onclick = () => openMove(store);
   run(store, () => { clearTimeout(slow); status.textContent = 'Your data could not be loaded. Reopen the page.'; });
   // Log what logs itself, now and again when a new day starts.
   let last = '';

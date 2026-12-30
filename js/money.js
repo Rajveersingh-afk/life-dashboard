@@ -1,5 +1,5 @@
-// Money in, money out and debt payments. Both pages use this, so a payment logged on
-// either one lowers the debt and shows up in the graph.
+// Money in, money out and debt payments. Every screen uses this, so a payment logged on
+// any of them lowers the debt and shows up everywhere.
 // An entry looks like {date, kind: 'in' | 'out' | 'debt', amount, note, debt: debtId, name: debtName}.
 const cents = n => Math.round(n * 100) / 100;
 
@@ -46,11 +46,11 @@ async function dropMoney(store, { id, debt, amount }) {
   if (debt) await changeOwed(store, debt, amount);
 }
 
-// The form behind the + on the money graph, and behind each line of the log.
-function editMoney(store, debts, entry) {
+// The form for logging money, and behind each line of the log.
+function editMoney(store, debts, entry, kind = 'in', date) {
   const open = debts.filter(d => d.owed > 0).sort((a, b) => (a.order || 0) - (b.order || 0));
   const linked = entry?.debt;
-  const kinds = choice('money-kind', 'What is it', [['in', 'Money in'], ['out', 'Money out'], ['debt', 'Debt payment']], entry?.kind || 'in');
+  const kinds = choice('money-kind', 'What is it', [['in', 'Money in'], ['out', 'Money out'], ['debt', 'Debt payment']], entry?.kind || kind);
   const which = el('div', { class: 'field' }, el('label', { for: 'money-debt' }, 'Which debt'),
     el('select', { id: 'money-debt' }, ...open.map(d => el('option', { value: d.id }, `${d.name} (${money(d.owed)})`)), el('option', { value: '' }, 'Not on my list')));
   const sort = () => { which.hidden = !!entry || picked('money-kind') !== 'debt'; };
@@ -63,7 +63,7 @@ function editMoney(store, debts, entry) {
       !linked && field('money-amount', 'Amount ($)', { inputmode: 'decimal', value: entry?.amount }),
       which,
       field('money-note', 'What for', { value: entry?.note, maxlength: 80 }),
-      field('money-date', 'Day', { type: 'date', value: entry?.date || now() })
+      field('money-date', 'Day', { type: 'date', value: entry?.date || date || now() })
     ],
     extra: entry && [el('button', { type: 'button', onclick: async () => {
       try { await dropMoney(store, entry); closeForm(); const { id, ...again } = entry; toast('Removed.', () => logMoney(store, again)); }

@@ -1,26 +1,34 @@
 # Dash
 
-Two pages, written in plain HTML, CSS and JavaScript. There is nothing to install or build.
+One page with three screens, written in plain HTML, CSS and JavaScript. There is nothing to install or build.
 
-- **Debts** (`index.html`): the total, split into my debt and parents' debt, plus dates coming up.
-- **Tracker** (`tracker.html`): daily tasks marked 1 or 0, a graph of your days, a graph of money in, money out and debt payments (outlines are planned), a money log, and a calendar with what's coming up.
+- **Today** (bolt): each daily task is a line that feeds the core. A day done is lit, a run of days gets thicker, a missed day leaves a gap. Under it: a square for every day of the year, what the next two pays have to cover, and the debt you're going after.
+- **Money** (dollar sign): a calendar with every amount in it, what each pay covers, six months as a graph, and the log. Solid is logged, outlined is still to come.
+- **Debts** (crosshair): smallest first, each with a bar that shrinks as you pay. Tap a crosshair to pick your target.
+- **+** adds anything from anywhere. The sliders open settings.
+- **Attack mode**: tap the core, pick a task and 25, 50 or 90 minutes. When the time is up the task is marked done.
+
+Keys on a PC: `T` `M` `D` for the screens, `1` `2` `3` to mark a task, `A` for attack mode, `N` to add, arrows for days and months.
 
 ## What's in each folder
 
 ```
-index.html        debts page
-tracker.html      daily tasks and graphs
-css/style.css     the look of both pages, colours at the top
+index.html        the page, with every icon in it
+tracker.html      sends old links to the first screen
+css/style.css     the look, colours at the top
 js/config.js      which database the GitHub version uses (public values only)
 js/store.js       saving, loading and signing in
-js/ui.js          pieces both pages share: forms, the Undo message, moving data
-js/debts.js       debts page
-js/upcoming.js    upcoming payments, paydays and dates, used by both pages
-js/money.js       logging money, used by both pages
-js/graphs.js      the two graphs
-js/tracker.js     tracker page: tasks, streaks, month, money log
+js/ui.js          shared pieces: forms, the Undo message, moving data, the sign-in form
+js/app.js         moving between screens, the + button, keys, loading
+js/tasks.js       daily tasks: scores, streaks, marking and editing
+js/today.js       draws the first screen: lines, core, year
+js/attack.js      attack mode
+js/pay.js         draws the money screen, and what each pay covers
+js/debts.js       the debts screen
+js/upcoming.js    upcoming payments, paydays and dates
+js/money.js       logging money
 manifest.webmanifest  the name and icon when it's added to a phone's home screen
-img/              panel border, grid floor and icons
+img/              the focus lines behind the first screen, and icons
 lib/              the Supabase library, version 2.120.0, used for signing in
 database/setup.sql      the table, and the rule that only you can read your rows
 database/automatic.sql  the daily job that logs repeating items by itself
@@ -34,7 +42,7 @@ No balances, names or tasks are in this repo. They stay where you typed them:
 - Opened from GitHub Pages, they are saved to your own Supabase database after you sign in, and show on
   every device. Until `js/config.js` is filled in, they are saved in that one browser instead.
 
-To copy your data from one place to another, use **Move my data** at the bottom of either page.
+To copy your data from one place to another, open settings and use **Move my data**.
 Never commit that copied text: it holds your balances.
 
 ## The login
@@ -50,7 +58,7 @@ outside the site, change `data` in that row. The site picks it up when it's open
 
 | list | data |
 | --- | --- |
-| `debts` | `name`, `owed`, `start` (the balance progress is measured from), `group` (`mine` or `parents`), `order`, `note` |
+| `debts` | `name`, `owed`, `start` (the balance progress is measured from), `group` (`mine` or `parents`), `order`, `note`, `target` (true for the one you're going after) |
 | `dates` | what's coming up: `name`, `date` (next time), `note`, `about` (roughly), and for money `amount`, `income` (true for money in), `debt` (a debt's id), `repeat` (`weeks`, `twice`, `month` or empty), `day` (day of the month), `left` (still due after a part payment), `auto` (logs itself) |
 | `money` | the log: `date`, `kind` (`in`, `out` or `debt`), `amount`, `note`, `debt` and `name` for a debt payment. A debt payment also has to lower that debt's `owed` |
 | `activities` | daily tasks: `name`, `order`, `plan` (a list of `from` and `days`, 0 is Sunday). Add to `plan` to change the days, so old scores stay |
@@ -63,9 +71,10 @@ On GitHub's free plan the repo has to be public for this to work.
 
 ## After changing a CSS, JS or image file
 
-Browsers keep old copies for a while. Raise the `?v=11` number wherever it appears in both HTML files
-and in `css/style.css`, so everyone gets the new version at once.
+Browsers keep old copies for a while. Raise the `?v=12` number wherever it appears in `index.html`,
+`css/style.css` and `js/store.js`, so everyone gets the new version at once.
 
-## Adding a page
+## Adding a screen
 
-Copy `tracker.html`, give it its own file in `js/`, and add a link to the `<nav>` of every page.
+Add a `<section id="view-name">` and a link with `id="go-name"` in `index.html`, then its name in `VIEWS`
+and its drawing function in `draw()`, both in `js/app.js`.

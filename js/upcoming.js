@@ -1,5 +1,4 @@
-// What's coming: payments, paydays and other dates. The calendar on the tracker and "Coming up"
-// on the debts page both show this one list.
+// What's coming: payments, paydays and other dates. Every screen reads this one list.
 // An item looks like {name, date, note, about, amount, income, debt: debtId, repeat, day, left, auto}.
 //   date    the next time it comes round           day   the day of the month a monthly one aims for
 //   amount  missing for things that aren't money   left  what's still due after paying part of it
@@ -50,12 +49,6 @@ function paychecks(list, from, count = 3) {
   return groups.filter(g => g.pays.length || g.items.length);
 }
 
-// One line in a list
-const comingRow = ({ d, date, amount }, open) => el('button', { type: 'button', class: 'row line' + (isMoney(d) && !d.income && between(now(), date) <= 3 ? ' soon' : ''), onclick: () => open(d) },
-  el('span', { class: 'top' }, el('span', { class: 'key ' + kindOf(d) }, d.name), amount > 0 && el('b', {}, (d.income ? '+' : '−') + money(amount))),
-  el('small', {}, (d.about ? 'Around ' : '') + say(date, { weekday: d.about ? undefined : 'short', month: 'short', day: 'numeric' }) + ', ', el('em', {}, countdown(date)),
-    ...[d.repeat && REPEATS[d.repeat], d.note].filter(Boolean).map(text => '. ' + text)));
-
 // Takes money off an item: what's left stays due, a repeating one moves on, a finished one goes.
 async function settle(store, d, paid) {
   const { id, ...before } = d, left = cents(stillDue(d) - paid), next = nextTime(d);
@@ -87,10 +80,10 @@ async function logDue(store) {
 }
 
 // The form behind "+ Upcoming payment" and behind every line of the list.
-function editUpcoming(store, debts, d, date) {
+function editUpcoming(store, debts, d, date, kind = 'pay') {
   const open = debts.filter(x => x.owed > 0 || x.id === d?.debt).sort((a, b) => (a.order || 0) - (b.order || 0));
   const paying = d && isMoney(d);
-  const kinds = choice('due-kind', 'What is it', [['pay', 'Payment'], ['in', 'Money in'], ['other', 'Something else']], !d ? 'pay' : !paying ? 'other' : d.income ? 'in' : 'pay');
+  const kinds = choice('due-kind', 'What is it', [['pay', 'Payment'], ['in', 'Money in'], ['other', 'Something else']], !d ? kind : !paying ? 'other' : d.income ? 'in' : 'pay');
   const pick = (id, label, options, value) => el('div', { class: 'field' }, el('label', { for: id }, label),
     el('select', { id }, ...options.map(([v, text]) => el('option', { value: v, selected: v === value }, text))));
   const which = pick('due-debt', 'Which debt', [...open.map(x => [x.id, x.name]), ['', 'Not a debt, like rent or a bill']], d ? d.debt || '' : open[0]?.id || '');
