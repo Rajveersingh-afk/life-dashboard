@@ -1,45 +1,35 @@
 // Where the money goes: a month or a year as one beam that splits into everything it was spent on.
-// Reads what js/bank.js and js/statement.js took out of your files. Nothing here touches the log on the money screen, so nothing is counted twice.
-let bank = null, picks = {}, inside = {}; // month → lines as saved, place → category you picked, and the statements that are in
-let lines = null;                        // every line, sorted out, newest first. null means: work it out again
+// Everything on it comes from the books in js/books.js. This file also loads your bank files.
 let period = null;                       // what's on show: a month like '2026-12' or a year like '2026'
-let only = { cat: null, place: null, find: '' }, listAll = false;
+const NOTHING = { account: null, cat: null, place: null, debt: null, find: '' }; // cat can also be 'came': everything that came in
+let only = { ...NOTHING }, listAll = false;
 
 const exact = n => (n < 0 ? '−$' : '$') + Math.abs(n).toLocaleString('en-CA', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-const colourOf = cat => cat === 'debt' ? 'debt' : cat === 'kept' || COMES_IN[cat] ? 'in' : cat === 'move' ? 'other' : 'out';
+const colourOf = cat => cat === 'debt' || cat === 'borrow' ? 'debt' : cat === 'kept' || COMES_IN[cat] ? 'in' : cat === 'move' ? 'other' : 'out';
 const isYear = p => p.length === 4;
 const nameOf = p => isYear(p) ? p : say(p + '-01', { month: 'long', year: p.slice(0, 4) === today.slice(0, 4) ? undefined : 'numeric' });
 const startOf = p => isYear(p) ? p + '-01-01' : p + '-01';
 const endOf = p => isYear(p) ? p + '-12-31' : p + '-' + new Date(+p.slice(0, 4), +p.slice(5), 0).getDate();
 const beforeThat = p => isYear(p) ? String(p - 1) : moveMonth(p, -1);
 
-function sorted() {
-  if (lines) return lines;
-  const cards = new Set(Object.keys(bank).filter(m => bank[m].some(x => CARD.test(x[4])))), bills = coming.filter(isMoney);
-  lines = Object.entries(bank).flatMap(([month, items]) => {
-    const covered = cards.has(month) || cards.has(moveMonth(month, -1));
-    return items.map((x, i) => {
-      const place = placeOf(x[2]);
-      return { month, i, date: month + '-' + x[0], amount: x[1], text: x[2], how: x[3], account: x[4], place, cat: x[5] || picks[place] || sortOut(x, place, covered, bills) };
-    });
-  });
-  return lines.sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : a.amount - b.amount));
-}
+const accountCalled = a => inside.names?.[a] || a;
+
 function sumUp(list) {
-  const s = { in: 0, out: 0, cats: {} };
-  for (const l of list) if (COMES_IN[l.cat]) s.in += l.amount; else if (l.cat !== 'move') { s.out -= l.amount; s.cats[l.cat] = (s.cats[l.cat] || 0) - l.amount; }
+  const s = { in: 0, out: 0, borrowed: 0, cats: {} };
+  for (const l of list) if (COMES_IN[l.cat]) { s.in += l.amount; if (l.cat === 'borrow') s.borrowed += l.amount; } else if (l.cat !== 'move') { s.out -= l.amount; s.cats[l.cat] = (s.cats[l.cat] || 0) - l.amount; }
   // More came back than went out, like one big refund: that's money in
   for (const c in s.cats) if (s.cats[c] < 0) { s.in -= s.cats[c]; s.out -= s.cats[c]; delete s.cats[c]; }
   return s;
 }
 
 function drawSpending() {
-  const months = Object.keys(bank).sort(), some = months.length > 0;
+  const every = books(), months = [...new Set(every.map(l => l.month))].sort(), some = months.length > 0;
   $('sp-empty').hidden = some; $('sp-full').hidden = !some; $('sp-back').hidden = $('sp-next').hidden = !some;
   if (!some) { $('sp-month').textContent = 'Spending'; $('sp-now').hidden = true; return; }
   if (!period || !months.some(m => m.startsWith(period))) period = months.at(-1);
-  const all = sorted(), newest = all[0].date, oldest = all.at(-1).date, from = startOf(period), to = endOf(period), before = beforeThat(period);
-  const here = all.filter(l => l.date.startsWith(period + '-'));
+  const newest = (every.find(l => !l.entry) || every[0]).date, oldest = every.at(-1).date, from = startOf(period), to = endOf(period), before = beforeThat(period);
+  drawAccounts(every);
+  const all = only.account ? every.filter(l => l.account === only.account) : every, here = all.filter(l => l.date.startsWith(period + '-'));
   // While it's still running it's held against the same days of the one before. That one has to be there from its start.
   const running = newest < to && newest >= from, day = running ? newest.slice(period.length) : '-99', fair = oldest <= shift(startOf(before), isYear(period) ? 12 : 4);
   const past = fair ? all.filter(l => l.date.startsWith(before + '-')) : [], then = past.filter(l => l.date.slice(period.length) <= day);
@@ -48,13 +38,41 @@ function drawSpending() {
   const steps = isYear(period) ? [...new Set(months.map(m => m.slice(0, 4)))] : months;
   $('sp-back').disabled = period <= steps[0]; $('sp-next').disabled = period >= steps.at(-1); $('sp-now').hidden = period === months.at(-1);
   const box = (name, n, kind, bad) => el('p', { class: bad && 'short' }, el('span', { class: kind && 'key ' + kind }, name), el('b', {}, money(n)));
-  fill($('sp-sums'), box('In', s.in, 'in'), box('Out', s.out, 'out'), box(left < 0 ? 'Over' : 'Kept', Math.abs(left), null, left < 0), box('A day', s.out / days));
+  const cameIn = el('button', { type: 'button', id: 'sp-in', 'aria-pressed': String(only.cat === 'came'), title: 'See who from', onclick: () => { only = { ...only, cat: only.cat === 'came' ? null : 'came', place: null }; listAll = false; draw(); } },
+    el('span', { class: 'key in' }, 'In'), el('b', {}, money(s.in)), s.borrowed > 0 && el('small', {}, money(s.borrowed) + ' borrowed'));
+  // Moving money between your own accounts isn't spending. Looking at one account, it's shown as what it is.
+  const moved = only.account ? here.reduce((n, l) => n + (l.cat === 'move' ? l.amount : 0), 0) : 0;
+  fill($('sp-sums'), cameIn, box('Out', s.out, 'out'),
+    !only.account ? box(left < 0 ? 'Over' : 'Kept', Math.abs(left), null, left < 0) : box(CARD.test(only.account) ? 'Paid off' : moved < 0 ? 'Moved out' : 'Moved in', Math.abs(moved), 'other'), box('A day', s.out / days));
+  if (moved < 0) { s.out -= moved; s.cats.move = -moved; } else s.in += moved;
   drawBars(all, months);
   drawFlow(s, was, before);
-  drawPace(here, past, before, running);
+  drawPace(here, past, before, running && newest);
   drawPlaces(here);
   drawRepeats(all);
   drawLinesOf(all, here);
+}
+
+// Every account with what was on it at the last statement. Tap one to see only that one.
+function drawAccounts(every) {
+  const list = statementList(inside.loaded), names = [...new Set([...every.map(l => l.account), ...list.map(s => s.account)])].sort((a, b) => CARD.test(a) - CARD.test(b) || (a < b ? -1 : 1));
+  $('sp-accounts').hidden = names.length < 2;
+  if (only.account && !names.includes(only.account)) only.account = null;
+  const pick = a => () => { only = { ...only, account: only.account === a ? null : a, cat: null, place: null }; listAll = false; draw(); };
+  fill($('sp-accounts'), el('button', { type: 'button', id: 'acct-all', class: 'acct', 'aria-pressed': String(!only.account), onclick: pick(null) }, el('span', {}, 'All'), el('b', {}, String(names.length)), el('small', {}, 'accounts')),
+    ...names.map((a, i) => {
+      const mine = list.filter(s => s.account === a), last = mine.map(s => s.to).sort().at(-1), sum = mine.filter(s => s.to === last).reduce((n, s) => n + s.closing, 0) / 100, card = CARD.test(a);
+      return el('button', { type: 'button', id: 'acct-' + i, class: 'acct', 'aria-pressed': String(only.account === a), title: only.account === a ? 'Show all again' : null, onclick: pick(a) },
+        el('span', {}, accountCalled(a)), el('b', {}, last ? money(sum) : '–'), el('small', {}, last ? (card && sum > 0 ? 'owed, ' : '') + say(last, { month: 'short', day: 'numeric' }) : 'no statement'));
+    }), only.account && el('button', { type: 'button', class: 'ico', id: 'acct-name', 'aria-label': 'Rename this account', title: 'Rename this account', onclick: renameAccount }, icon('edit')));
+}
+function renameAccount() {
+  const a = only.account;
+  openForm({ title: accountCalled(a), body: [field('acct-new', 'Name', { value: accountCalled(a), maxlength: 24 })], save: async () => {
+    const name = $('acct-new').value.trim(), { id, ...row } = inside, { [a]: _, ...names } = row.names || {};
+    if (!name) return 'Give it a name.';
+    await store.set('spending', 'statements', { loaded: {}, ...row, names: name === a ? names : { ...names, [a]: name } });
+  } });
 }
 
 // The year as twelve bars: what went out, with a line for what came in. Tap one to open that month, or the year for all of it.
@@ -94,20 +112,20 @@ function drawFlow(s, was, before) {
     const change = was && r.id !== 'kept' ? r.n - (was.cats[r.id] || 0) : 0;
     return el('button', { type: 'button', id: 'cat-' + r.id, disabled: r.id === 'kept', 'aria-pressed': String(only.cat === r.id), onclick: () => { only = { ...only, cat: only.cat === r.id ? null : r.id, place: null }; listAll = false; draw(); },
       'aria-label': `${r.name}, ${money(r.n)}` + (Math.abs(change) >= 1 ? `, ${money(Math.abs(change))} ${change > 0 ? 'more' : 'less'} than in ${nameOf(before)}` : '') },
-    el('span', { class: 'key ' + colourOf(r.id) }, r.name), Math.abs(change) >= 1 ? el('em', { class: change > 0 ? 'more' : 'less', title: `Against the same days of ${nameOf(before)}` }, (change > 0 ? '▲' : '▼') + money(Math.abs(change))) : el('em'),
+    el('span', { class: 'key ' + colourOf(r.id) }, r.name), Math.abs(change) >= 1 ? el('em', { class: change > 0 !== (r.id === 'debt') ? 'more' : 'less', title: `Against the same days of ${nameOf(before)}` }, (change > 0 ? '▲' : '▼') + money(Math.abs(change))) : el('em'),
     el('small', {}, r.n / whole < .01 ? '<1%' : Math.round(100 * r.n / whole) + '%'), el('b', {}, money(r.n)));
   })));
 }
 
 // Spending day by day, added up, against the month or year before
-function drawPace(here, past, before, running) {
+function drawPace(here, past, before, newest) { // newest: the last day there is, while the period is still running
   const cost = l => COMES_IN[l.cat] || l.cat === 'move' ? 0 : -l.amount, year = isYear(period), N = year ? 366 : 31, spot = (date, p) => year ? between(startOf(p), date) + 1 : +date.slice(8);
-  const run = (list, p, to) => { const out = Array(to + 1).fill(0); for (const l of list) out[spot(l.date, p)] += cost(l); for (let i = 1; i <= to; i++) out[i] += out[i - 1]; return out; };
-  const now = run(here, period, spot(running ? here[0].date : endOf(period), period)), then = past.length ? run(past, before, spot(endOf(before), before)) : null, D = now.length - 1;
+  const run = (list, p, to) => { const out = Array(to + 1).fill(0); for (const l of list) out[Math.min(to, spot(l.date, p))] += cost(l); for (let i = 1; i <= to; i++) out[i] += out[i - 1]; return out; };
+  const now = run(here, period, spot(newest || endOf(period), period)), then = past.length ? run(past, before, spot(endOf(before), before)) : null, D = now.length - 1;
   const box = $('pace'), W = box.clientWidth, H = 116, high = Math.max(...now, ...(then || [1])) || 1, x = d => (d / N * W).toFixed(1), yy = n => (H - n / high * (H - 8)).toFixed(1);
   const path = a => a.map((n, d) => (d ? 'L' : 'M') + x(d) + ' ' + yy(n)).join('');
   const word = $('pace-say'), gap = then && now[D] - then[Math.min(D, then.length - 1)], name = nameOf(before);
-  const rest = () => { word.className = gap >= 1 ? 'short' : ''; word.textContent = !then ? `${money(now[D])} so far` : Math.abs(gap) < 1 ? `Same as ${name} by this day` : `${money(Math.abs(gap))} ${gap > 0 ? 'more' : 'less'} than ${name}` + (running ? ' by this day' : ''); };
+  const rest = () => { word.className = gap >= 1 ? 'short' : ''; word.textContent = !then ? `${money(now[D])} so far` : Math.abs(gap) < 1 ? `Same as ${name} by this day` : `${money(Math.abs(gap))} ${gap > 0 ? 'more' : 'less'} than ${name}` + (newest ? ' by this day' : ''); };
   fill($('pace-name'), el('span', { class: 'run now' }, nameOf(period), el('b', {}, money(now[D]))), then && el('span', { class: 'run then' }, name, el('b', {}, money(then.at(-1)))));
   const mark = svg('line', { class: 'mark', y1: 0, y2: H, x1: 0, x2: 0 });
   fill(box, svg('svg', { width: W, height: H + 1, viewBox: `0 0 ${W} ${H + 1}`, role: 'img', 'aria-label': `${nameOf(period)}: ${money(now[D])} spent` + (then ? `. ${name}: ${money(then.at(-1))} in all` : '') },
@@ -122,19 +140,24 @@ function drawPace(here, past, before, running) {
   box.onpointerleave = () => { mark.style.opacity = 0; rest(); };
 }
 
+const fits = l => !only.cat || l.cat === only.cat || (only.cat === 'came' && COMES_IN[l.cat]);
+const catName = c => c === 'came' ? 'Money in' : CATEGORIES[c];
+const debtOf = id => id && debts.find(d => d.id === id);
+// Under a debt payment: which debt, and what's left of it
+const debtSays = (l, name) => { const d = debtOf(l.debt); return !d ? 'Which debt?' : (d.name.toUpperCase() === name ? '' : d.name + ', ') + (d.owed === 0 ? 'paid off' : d.owed > 0 ? money(d.owed) + ' left' : 'amount not set'); };
 function drawPlaces(here) {
-  const by = {};
-  for (const l of here) if (!COMES_IN[l.cat] && l.cat !== 'move' && (!only.cat || l.cat === only.cat)) { const p = by[l.place] ||= { place: l.place, n: 0, times: 0, cat: l.cat }; p.n -= l.amount; p.times++; }
+  const by = {}, came = only.cat === 'came' || COMES_IN[only.cat], sign = came ? 1 : -1;
+  for (const l of here) if (only.cat ? fits(l) : !COMES_IN[l.cat] && l.cat !== 'move') { const p = by[l.place] ||= { place: l.place, n: 0, times: 0, cat: l.cat, debt: l.debt }; p.n += sign * l.amount; p.times += l.amount * sign > 0 ? 1 : l.bounced ? -1 : 0; }
   const top = Object.values(by).filter(p => p.n > 0).sort((a, b) => b.n - a.n).slice(0, 8);
-  $('places-name').textContent = only.cat ? CATEGORIES[only.cat] : 'Top places';
+  $('places-name').textContent = only.cat ? catName(only.cat) : 'Top places';
   fill($('places'), top.length ? top.map(p => el('button', { type: 'button', class: 'r', 'aria-pressed': String(only.place === p.place), onclick: () => { only = { ...only, place: only.place === p.place ? null : p.place }; listAll = false; draw(); } },
-    el('span', { class: 'key ' + colourOf(p.cat) }, showName(p.place)), el('em', {}, p.times > 1 && p.times + '×'), el('b', {}, money(p.n)))) : el('p', { class: 'empty' }, 'Nothing here.'));
+    el('span', { class: 'key ' + colourOf(p.cat) }, showName(p.place), colourOf(p.cat) === 'debt' && el('small', { class: !debtOf(p.debt) && 'ask' }, debtSays(p, p.place))), el('em', {}, p.times > 1 && p.times + '×'), el('b', {}, money(p.n)))) : el('p', { class: 'empty' }, 'Nothing here.'));
 }
 
 // Charges that come back: about the same amount, at the same place, every week, two weeks or month.
 function findRepeats(all) {
   const by = {}, newest = all[0]?.date, since = newest && shift(newest, -400); // prices go up, so older ones don't count
-  for (const l of all) if (l.date >= since && l.amount < 0 && !['move', 'cash', 'fees'].includes(l.cat)) (by[l.place] ||= []).push(l);
+  for (const l of all) if (l.date >= since && l.amount < 0 && !l.back && !l.entry && !['move', 'cash', 'fees'].includes(l.cat)) (by[l.place] ||= []).push(l);
   const middle = a => [...a].sort((x, y) => x - y)[a.length >> 1];
   return Object.values(by).flatMap(list => {
     if (list.length < 2) return [];
@@ -150,42 +173,93 @@ function drawRepeats(all) {
   const list = findRepeats(all);
   $('repeats-box').hidden = !list.length;
   fill($('repeats-name'), 'Keeps coming back', el('b', {}, money(list.reduce((n, r) => n + r.monthly, 0)) + ' a month'));
-  fill($('repeats'), list.slice(0, 8).map(r => el('button', { type: 'button', class: 'r', title: 'Next around ' + say(r.next, { month: 'long', day: 'numeric' }), onclick: () => { only = { cat: null, place: null, find: showName(r.place) }; $('sp-find').value = only.find; listAll = false; draw(); $('sp-list-name').scrollIntoView({ block: 'center' }); } },
+  fill($('repeats'), list.slice(0, 8).map(r => el('button', { type: 'button', class: 'r', title: 'Next around ' + say(r.next, { month: 'long', day: 'numeric' }), onclick: () => { only = { ...only, cat: null, place: null, find: showName(r.place) }; $('sp-find').value = only.find; listAll = false; draw(); $('sp-list-name').scrollIntoView({ block: 'center' }); } },
     el('span', { class: 'key ' + colourOf(r.cat) }, showName(r.place)), el('em', {}, 'every ' + r.every), el('b', {}, money(r.n)))));
 }
 
 function drawLinesOf(all, here) {
-  const find = only.find.trim().toUpperCase(), from = find ? all.filter(l => `${l.place} ${l.text} ${l.how} ${CATEGORIES[l.cat]} ${Math.abs(l.amount)}`.toUpperCase().includes(find)) : here;
-  const list = from.filter(l => (!only.cat || l.cat === only.cat) && (!only.place || l.place === only.place)), shown = listAll ? list : list.slice(0, 40);
-  $('sp-list-name').textContent = [find ? 'Every month' : nameOf(period), only.cat && CATEGORIES[only.cat], only.place && showName(only.place), plural(list.length, 'line')].filter(Boolean).join(', ');
-  $('sp-clear').hidden = !only.cat && !only.place && !find;
-  fill($('sp-list'), shown.map(l => el('button', { type: 'button', class: 'r', onclick: () => editLine(l) },
-    el('span', { class: 'key ' + colourOf(l.cat) }, showName(l.place), el('small', { class: l.cat === 'other' && 'ask' }, CATEGORIES[l.cat])), el('em', {}, say(l.date, { month: 'short', day: 'numeric' })), el('b', {}, (l.amount > 0 ? '+' : '') + exact(l.amount)))),
-  !list.length && el('p', { class: 'empty' }, 'Nothing here.'), list.length > shown.length && el('button', { type: 'button', class: 'wide', onclick: () => { listAll = true; draw(); } }, `Show all ${list.length}`));
+  const find = only.find.trim().toUpperCase(), wide = find || only.debt, from = !wide ? here : all.filter(l => (!only.debt || l.debt === only.debt) && (!find || `${l.place} ${l.text} ${l.how} ${CATEGORIES[l.cat]} ${debtOf(l.debt)?.name || ''} ${Math.abs(l.amount)}`.toUpperCase().includes(find)));
+  const list = from.filter(l => fits(l) && (!only.place || l.place === only.place)), shown = listAll ? list : list.slice(0, 40);
+  $('sp-list-name').textContent = [wide ? 'Every month' : nameOf(period), only.account && accountCalled(only.account), only.debt && debtOf(only.debt)?.name, only.cat && catName(only.cat), only.place && showName(only.place), plural(list.length, 'line')].filter(Boolean).join(', ');
+  $('sp-clear').hidden = !only.cat && !only.place && !wide;
+  fill($('sp-list'), shown.map(lineRow), !list.length && el('p', { class: 'empty' }, 'Nothing here.'), list.length > shown.length && el('button', { type: 'button', class: 'wide', onclick: () => { listAll = true; draw(); } }, `Show all ${list.length}`));
+}
+// One line of the books. The money and debts screens use it too. What you typed yourself stays as you typed it.
+const titleOf = l => l.entry ? l.text : showName(l.place);
+function lineRow(l) {
+  const owes = colourOf(l.cat) === 'debt', debt = debtOf(l.debt), fine = l.entry || l.back || l.bounced, ask = l.cat === 'other' || (owes && !debt && !fine);
+  const what = CATEGORIES[l.cat] + (!owes ? '' : debt ? (debt.name.toUpperCase() === l.place ? '' : ', ' + debt.name) : fine ? '' : ', which debt?');
+  return el('button', { type: 'button', class: 'r', onclick: () => editLine(l) },
+    el('span', { class: 'key ' + colourOf(l.cat) }, titleOf(l), el('small', {}, el('i', { class: ask && 'ask' }, what), l.bounced || l.back ? ', bounced' : '', l.entry ? ', logged' : only.account ? '' : ', ' + accountCalled(l.account))),
+    el('em', {}, say(l.date, { month: 'short', day: 'numeric' })), el('b', {}, (l.amount > 0 ? '+' : '') + exact(l.amount)));
 }
 
-const pickFor = (x, cat) => { const y = [...x]; y[5] = cat; return y; };
+// Other screens open this one at what they're about: openSpending({debt: 'd1'}) or openSpending({cat: 'debt'}, '2026-12')
+let landing = null;
+function openSpending(what = {}, when = period) {
+  only = { ...NOTHING, ...what }; period = when; listAll = false; $('sp-find').value = '';
+  landing = what.debt || what.place || what.find ? 'sp-list-name' : null;
+  if (view !== 'spending') { location.hash = 'spending'; return; }
+  draw(); land();
+}
+function land() { if (landing) $(landing).scrollIntoView({ block: 'start' }); landing = null; }
+
 // Tap a line to say what it was for. Usually that goes for the whole place, past and future.
 function editLine(l) {
-  const same = sorted().filter(x => x.place === l.place).length, spent = Object.keys(CATEGORIES).filter(c => !COMES_IN[c] && c !== 'move');
-  const every = el('label', { class: 'chip' }, el('input', { type: 'checkbox', id: 'line-every', checked: true }), el('span', {}, same > 1 ? `Every ${showName(l.place)} (${same})` : `Every ${showName(l.place)}`));
+  if (l.entry) return editMoney(store, debts, l.entry);
+  const name = showName(l.place), title = name.toUpperCase(), came = l.amount > 0, same = books().filter(x => x.place === l.place && !x.entry).length;
+  const spent = Object.keys(CATEGORIES).filter(c => !COMES_IN[c] && c !== 'move'), offer = came ? ['pay', 'in', 'borrow', 'move', ...spent.filter(c => c !== 'debt' || l.cat === c)] : [...spent, 'move'];
+  // The debt it's linked to, or one with the same name
+  const alike = debts.find(d => d.name.length > 2 && (title.includes(d.name.toUpperCase()) || d.name.toUpperCase().includes(title))), said = l.debt || (picks[l.place] === 'debt' && 'none') || alike?.id;
+  const cats = choice('line-cat', 'What was it for', offer.map(c => [c, CATEGORIES[c]]), l.cat);
+  const which = choice('line-debt', came ? 'Added to which debt' : 'Which debt', [...debts.map(d => [d.id, d.name]), ['new', 'A new one'], ['none', 'Not on my list']], said);
+  const fresh = el('div', { class: 'two' }, field('line-new', 'Name of the debt', { value: name, maxlength: 60 }), field('line-owed', 'You owe now ($)', { inputmode: 'decimal' }));
+  const every = el('label', { class: 'chip' }, el('input', { type: 'checkbox', id: 'line-every', checked: true }), el('span', {}, same > 1 ? `Every ${name} (${same})` : `Every ${name}`));
+  const sort = () => { which.hidden = !['debt', 'borrow'].includes(picked('line-cat')); fresh.hidden = which.hidden || picked('line-debt') !== 'new'; };
+  cats.onchange = which.onchange = sort;
   openForm({
-    title: showName(l.place),
+    title: name,
     body: [
-      el('p', { class: 'hint' }, `${exact(Math.abs(l.amount))} ${l.amount > 0 ? 'in' : 'out'}, ${say(l.date, { weekday: 'long', month: 'long', day: 'numeric' })}, ${l.account}. The bank wrote: ${[l.how, l.text].filter(Boolean).join(', ')}`),
-      choice('line-cat', 'What was it for', (l.amount > 0 ? ['pay', 'in', 'move', ...spent] : [...spent, 'move']).map(c => [c, CATEGORIES[c]]), l.cat),
-      el('div', { class: 'chips' }, every)],
-    save: async () => {
-      const cat = picked('line-cat'), items = bank[l.month], old = { ...picks };
-      if ($('line-every').checked) {
-        await store.set('spending', 'rules', { ...picks, [l.place]: cat });
-        if (items[l.i]?.[5]) await store.set('spending', l.month, { items: items.map((x, i) => (i === l.i ? pickFor(x, null) : x)) });
-        toast(`${showName(l.place)} is ${CATEGORIES[cat]} from now on.`, () => store.set('spending', 'rules', old));
-      } else {
-        await store.set('spending', l.month, { items: items.map((x, i) => (i === l.i ? pickFor(x, cat) : x)) });
-        toast(`Moved to ${CATEGORIES[cat]}.`, () => store.set('spending', l.month, { items }));
-      }
-    }
+      el('p', { class: 'hint' }, `${exact(Math.abs(l.amount))} ${came ? 'in' : 'out'}, ${say(l.date, { weekday: 'long', month: 'long', day: 'numeric' })}, ${accountCalled(l.account)}. The bank wrote: ${[l.how, l.text].filter(Boolean).join(', ')}`),
+      cats, which, fresh, el('div', { class: 'chips' }, every),
+      el('details', {}, el('summary', {}, 'Change the name'), field('line-name', 'Name', { value: name, maxlength: 40 }, 'Two names for the same person? Give both the same one.'))],
+    save: () => sortLine(l, title)
+  });
+  sort();
+}
+
+// Puts a place under another name. Its own name brings it back.
+function called(rules, l, name) {
+  const next = { ...rules }, had = next[l.place];
+  if (name === l.raw) { delete next[name]; return next; }
+  if (next[name]?.startsWith('=')) delete next[name]; // the new name leads, so it can't point at another
+  next[l.place] = '=' + name;
+  if (had && !next[name]) next[name] = had;
+  return next;
+}
+const pickFor = (x, said) => { const y = [...x]; y[5] = said; return y; };
+async function sortLine(l, title) {
+  const cat = picked('line-cat'), owes = cat === 'debt' || cat === 'borrow', every = $('line-every').checked, name = $('line-name').value.trim().toUpperCase() || title;
+  let id = owes ? picked('line-debt') : null;
+  if (owes && !id) return 'Pick which debt.';
+  if (id === 'new') {
+    const owed = amount($('line-owed').value), label = $('line-new').value.trim();
+    if (!label) return 'Give the debt a name.';
+    if (owed == null || Number.isNaN(owed)) return 'Enter what you owe now, like 600.';
+    await store.set('debts', id = 'd' + Date.now(), { name: label, note: '', group: 'mine', order: Date.now(), owed, start: owed, asOf: today });
+  } else if (id) { const d = savedDebts.find(x => x.id === id); if (d?.owed != null && !d.asOf) await store.merge('debts', id, { asOf: today }); }
+
+  const said = !owes ? cat : id === 'none' ? 'debt' : 'debt:' + id, old = { ...picks }, items = bank[l.month], was = items[l.i][5] || null, own = every ? null : said;
+  const place = name === title ? l.place : name, rules = name === title ? { ...picks } : called(picks, l, name);
+  if (every) rules[place] = said;
+  if (was !== own) await store.set('spending', l.month, { items: items.map((x, i) => (i === l.i ? pickFor(x, own) : x)) });
+  if (JSON.stringify(rules) !== JSON.stringify(old)) await store.set('spending', 'rules', rules);
+
+  const d = id && id !== 'none' && debtOf(id), who = every ? showName(place) : 'This one', mine = d ? books().filter(x => x.debt === id && (every ? x.place === place : x.month === l.month && x.i === l.i)) : [];
+  const counted = d && d.asOf ? mine.filter(x => x.date > d.asOf) : [];
+  toast(!d ? `${who} is ${CATEGORIES[cat]}${every ? ' from now on' : ''}.` : `${who} goes to ${d.name}. ` + (counted.length ? `It's at ${money(d.owed)} now.` : d.asOf ? `Its balance is from ${say(d.asOf, { month: 'long', day: 'numeric' })}, so only payments after that change it.` : 'Give it an amount and payments will lower it.'), async () => {
+    await store.set('spending', 'rules', old);
+    if (was !== own) await store.set('spending', l.month, { items });
   });
 }
 
@@ -215,31 +289,33 @@ async function loadFiles(found) {
     }
     const before = { bank, inside }, next = addFiles(bank, inside, statements, csv), months = Object.keys(next.months).sort();
     const rows = Object.fromEntries(months.map(m => [m, { items: next.months[m] }]));
-    if (next.fresh.length) rows.statements = { loaded: next.loaded };
+    if (next.fresh.length || next.renamed || Object.keys(next.accounts).length > Object.keys(inside.accounts || {}).length) rows.statements = { loaded: next.loaded, accounts: next.accounts, names: inside.names || {} };
     busy('Saving');
     if (Object.keys(rows).length) await store.setMany('spending', rows); // all of it or nothing
-    const undo = Object.keys(rows).length > 0 && (async () => {
+    const carried = Object.keys(rows).length ? await carryOver() : null;
+    const undo = carried && (async () => {
+      await carried.undo();
       const back = {}, gone = [];
       for (const m of months) before.bank[m] ? back[m] = { items: before.bank[m] } : gone.push(m);
-      if (rows.statements) Object.keys(before.inside).length ? back.statements = { loaded: before.inside } : gone.push('statements');
+      if (rows.statements) { const { id, ...row } = before.inside; row.loaded ? back.statements = row : gone.push('statements'); }
       if (Object.keys(back).length) await store.setMany('spending', back);
       if (gone.length) await store.removeMany('spending', gone);
     });
-    if (next.added) { period = months.at(-1); only = { cat: null, place: null, find: '' }; $('sp-find').value = ''; }
+    if (next.added) { period = months.at(-1); only = { ...NOTHING }; $('sp-find').value = ''; }
     if ((statements.length || csv.length) && view !== 'spending') await new Promise(done => { addEventListener('hashchange', done, { once: true }); location.hash = 'spending'; });
-    report({ ...next, months, statements, csv, no, left, undo });
-  } catch { toast(NOT_SAVED); } finally { loading = false; document.body.classList.remove('loading'); draw(); }
+    report({ ...next, months, statements, csv, no, left, undo, said: carried?.said });
+  } catch (e) { console.error(e); toast(NOT_SAVED); } finally { loading = false; document.body.classList.remove('loading'); draw(); }
 }
 
 // Says what came in. A list only when something was left out or is missing.
-function report({ added, had, fresh, months, loaded: all, no, left, undo, statements, csv }) {
-  const what = [added ? `${plural(added, 'line')} added${fresh.length ? ` from ${plural(fresh.length, 'statement')}` : ''}.` : statements.length || csv.length ? 'Nothing new in there.' : 'Nothing was loaded.',
-    added && had && `${had.toLocaleString('en-CA')} were here already.`, left && `${left} without a date or Canadian amount left out.`].filter(Boolean).join(' ');
-  const gaps = fresh.length ? missingBetween(all) : [], when = d => say(d, { month: 'short', day: 'numeric', year: 'numeric' });
+function report({ added, had, fresh, renamed, loaded: all, no, left, undo, statements, csv, said }) {
+  const what = [added ? `${plural(added, 'line')} added${fresh.length ? ` from ${plural(fresh.length, 'statement')}` : ''}.` : renamed ? 'Nothing new, but your accounts are kept apart now.' : statements.length || csv.length ? 'Nothing new in there.' : 'Nothing was loaded.',
+    added && had && `${had.toLocaleString('en-CA')} were here already.`, left && `${left} without a date or Canadian amount left out.`, said].filter(Boolean).join(' ');
+  const gaps = fresh.length || renamed ? missingBetween(all) : [], when = d => say(d, { month: 'short', day: 'numeric', year: 'numeric' });
   if (!no.length && !gaps.length) return toast(what, undo);
   $('toast').hidden = true;
   const list = (title, rows) => rows.length > 0 && el('div', {}, el('h3', {}, title), el('ul', { class: 'said' }, ...rows.map(([a, b]) => el('li', {}, a, el('small', {}, b)))));
-  openForm({ title: added ? 'Loaded' : 'Not loaded', body: [el('p', {}, what), list('Left out', no), list('Statements missing in between', gaps.map(([account, a, b]) => [account, `${when(a)} to ${when(b)}`]))].filter(Boolean),
+  openForm({ title: added ? 'Loaded' : 'Not loaded', body: [el('p', {}, what), list('Left out', no), list('Statements missing in between', gaps.map(([account, a, b]) => [accountCalled(account), `${when(a)} to ${when(b)}`]))].filter(Boolean),
     extra: undo && [el('button', { type: 'button', onclick: async () => { try { await undo(); closeForm(); } catch { problem(NOT_SAVED); } } }, 'Undo')] });
 }
 
@@ -260,7 +336,7 @@ addEventListener('dragover', e => { if (e.dataTransfer?.types.includes('Files'))
 addEventListener('dragleave', e => { if (!e.relatedTarget) document.body.classList.remove('dropping'); });
 addEventListener('drop', e => { if (!e.dataTransfer?.types.includes('Files')) return; e.preventDefault(); document.body.classList.remove('dropping'); filesIn(e.dataTransfer).then(loadFiles, () => toast('Those files could not be opened.')); });
 $('sp-find').oninput = e => { only.find = e.target.value; listAll = false; draw(); };
-$('sp-clear').onclick = () => { only = { cat: null, place: null, find: '' }; $('sp-find').value = ''; draw(); };
+$('sp-clear').onclick = () => { only = { ...NOTHING, account: only.account }; $('sp-find').value = ''; draw(); };
 const stepPeriod = n => { if (!period) return; const m = [...new Set(Object.keys(bank || {}).sort().map(k => k.slice(0, period.length)))], i = m.indexOf(period) + n; if (m[i]) { period = m[i]; only.place = null; listAll = false; draw(); } };
 $('sp-back').onclick = () => stepPeriod(-1);
 $('sp-next').onclick = () => stepPeriod(1);

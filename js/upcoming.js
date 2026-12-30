@@ -94,7 +94,7 @@ function editUpcoming(store, debts, d, date, kind = 'pay') {
     field('due-name', 'Name', { value: d?.name, maxlength: 80 }, 'For a debt you can leave this empty.'),
     field('due-day', 'Day', { type: 'date', value: d?.date || date || now() }),
     pick('due-repeat', 'Repeats', Object.entries({ ...REPEATS, twice: 'Twice a month (15th and last day)' }), d?.repeat || ''),
-    field('due-note', 'Note', { value: d?.note, maxlength: 120 }),
+    field('due-note', 'Note', { value: d?.note, maxlength: 120 }, 'If it goes to someone you owe, name them here. Then it won\'t count as paying them back.'),
     el('div', { class: 'chips' }, auto, tickbox('due-about', 'Roughly around this day', !!d?.about))];
   const sort = () => {
     const kind = picked('due-kind');

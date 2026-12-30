@@ -1,10 +1,11 @@
 // Puts the screens together: moving between them, the + button, shortcuts, and loading.
 const VIEWS = ['today', 'money', 'spending', 'debts'];
 let view = 'today';
-const loaded = () => tasks && days && entries && coming && debts && bank;
+const loaded = () => tasks && days && entries && coming && savedDebts && bank;
 
 function draw() {
   if (!loaded() || loading) return;
+  books();
   const focus = document.activeElement?.id, s = scoreOn(today), soon = dueFrom(coming, today, shift(today, 3)).filter(urgent).length;
   badge('today', s.of - s.got, `${s.of - s.got} left today`); badge('money', soon, `${soon} due in 3 days`);
   ({ today: drawToday, money: drawMoney, spending: drawSpending, debts: drawDebts })[view]();
@@ -22,8 +23,10 @@ function show() {
     $('view-' + v).hidden = v !== view;
     if (v === view) $('go-' + v).setAttribute('aria-current', 'page'); else $('go-' + v).removeAttribute('aria-current');
   }
+  if (view !== 'spending') only.debt = null;
   scrollTo(0, 0);
   draw();
+  if (view === 'spending') land();
 }
 addEventListener('hashchange', () => {
   if ($('form').open) closeForm();
@@ -40,9 +43,11 @@ function openAdd() {
     tile('in', 'Money in', () => editMoney(store, debts, null, 'in', date <= today ? date : today)),
     tile('out', 'Money out', () => editMoney(store, debts, null, 'out', date <= today ? date : today)),
     tile('hit', 'Pay a debt', () => editMoney(store, debts, null, 'debt', date <= today ? date : today)),
+    tile('borrow', 'Borrow', () => editMoney(store, debts, null, 'borrow', date <= today ? date : today)),
     tile('calendar', 'Coming up', () => editUpcoming(store, debts, null, date >= today ? date : today)),
+    tile('file', 'Bank files', () => { closeForm(); $('bank-file').click(); }),
     tile('today', 'Task', () => editTask()),
-    tile('card', 'Debt', () => editDebt()))] });
+    tile('card', 'New debt', () => editDebt()))] });
 }
 
 function openMore() {
@@ -102,14 +107,14 @@ start((place, failed) => {
   const dated = rows => rows.filter(x => /^\d{4}-\d\d-\d\d$/.test(x.date));
   store.watch('activities', got(rows => { tasks = rows.filter(t => t.plan?.length).sort((a, b) => (a.order || 0) - (b.order || 0)); }), failed);
   store.watch('days', got(rows => { days = Object.fromEntries(rows.map(d => [d.id, d])); }), failed);
-  store.watch('money', got(rows => { entries = dated(rows); }), failed);
+  store.watch('money', got(rows => { entries = dated(rows).filter(e => e.amount > 0); lines = null; }), failed);
   store.watch('dates', got(rows => { coming = dated(rows); lines = null; }), failed);
   store.watch('spending', got(rows => {
     const { id, ...rules } = rows.find(r => r.id === 'rules') || {};
-    picks = rules; inside = rows.find(r => r.id === 'statements')?.loaded || {}; lines = null;
+    picks = rules; inside = rows.find(r => r.id === 'statements') || {}; lines = null;
     bank = Object.fromEntries(rows.filter(r => /^\d{4}-\d\d$/.test(r.id) && r.items?.length).map(r => [r.id, r.items]));
   }), failed);
-  store.watch('debts', got(rows => { debts = rows; }), failed);
+  store.watch('debts', got(rows => { savedDebts = rows; lines = null; }), failed);
 
   // The time left keeps running, and past midnight the page moves on to the new day.
   const beat = () => {

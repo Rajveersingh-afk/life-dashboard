@@ -3,9 +3,9 @@
 One page with four screens, written in plain HTML, CSS and JavaScript. There is nothing to install or build.
 
 - **Today** (bolt): each daily task is a line that feeds the core. A day done is lit, a run of days gets thicker, a missed day leaves a gap. Under it: a square for every day of the year, what the next two pays have to cover, and the debt you're going after.
-- **Money** (dollar sign): a calendar with every amount in it, what each pay covers, six months as a graph, and the log. Solid is logged, outlined is still to come.
-- **Spending** (a line that splits): where your money goes. Add your RBC statements (PDF) or the CSV your bank lets you download, and a month or a whole year becomes a beam that splits into everything it was spent on. It also shows the one before, your top places, and charges that keep coming back. Tap a line to say what it was for.
-- **Debts** (crosshair): smallest first, each with a bar that shrinks as you pay. Tap a crosshair to pick your target.
+- **Money** (dollar sign): a calendar with every amount in it, what each pay covers, six months as a graph, and what came and went. Solid has happened, outlined is still to come. *Everyday* is what you usually spend until the next pay, worked out from your bank files.
+- **Spending** (a line that splits): where your money goes. Add your RBC statements (PDF) or the CSV your bank lets you download, and a month or a whole year becomes a beam that splits into everything it was spent on. It also shows the one before, your top places, and charges that keep coming back. The boxes at the top right show one account at a time. Tap a line to say what it was for. Money out can be **Debt paid** and money in can be **Borrowed**: pick the debt, and it goes down or up.
+- **Debts** (crosshair): smallest first, each with a bar that shrinks as you pay and twelve months of payments. Tap one to pay, borrow, set the balance or see every payment. A credit card can follow its own statements. Tap a crosshair to pick your target.
 - **+** adds anything from anywhere. The sliders open settings.
 - **Attack mode**: tap the core, pick a task and 25, 50 or 90 minutes. When the time is up the task is marked done.
 
@@ -31,6 +31,7 @@ js/statement.js   reads RBC's PDF statements
 js/spending.js    the spending screen
 js/upcoming.js    upcoming payments, paydays and dates
 js/money.js       logging money
+js/books.js       one set of books for every screen: bank lines and logged money together, each payment once
 manifest.webmanifest  the name and icon when it's added to a phone's home screen
 img/              the focus lines behind the first screen, and icons
 lib/              the Supabase library 2.120.0, for signing in, and Mozilla's pdf.js 6.5.438, for reading PDFs
@@ -62,6 +63,16 @@ like everything else. Loading something twice, or a CSV and a statement of the s
 The words that sort each line are at the top of `js/bank.js`. **Never commit a bank file to this repo.** `.gitignore`
 leaves out PDFs and CSVs to be safe.
 
+## How the screens are connected
+
+Every screen reads the same books, put together in `js/books.js`:
+
+- A payment that you logged and that's in your bank file too counts once: about the same amount, within four days.
+- A bank line that goes to a debt changes that debt, if it's from after the day its balance was set.
+- A bill that names someone you owe in its name or note isn't counted as paying them back.
+- When new bank files come in, whatever was due and is in them gets marked paid.
+- Moving money between your own accounts, and paying a card whose statements are loaded, isn't spending.
+
 ## The login
 
 1. Make a free project on supabase.com and run `database/setup.sql` in its SQL editor.
@@ -75,10 +86,10 @@ outside the site, change `data` in that row. The site picks it up when it's open
 
 | list | data |
 | --- | --- |
-| `debts` | `name`, `owed`, `start` (the balance progress is measured from), `group` (`mine` or `parents`), `order`, `note`, `target` (true for the one you're going after) |
+| `debts` | `name`, `owed`, `start` (the balance progress is measured from), `group` (`mine` or `parents`), `order`, `note`, `target` (true for the one you're going after), `asOf` (the day that balance was set; bank lines after it change what's shown, the saved `owed` stays), `follows` (the card account whose statements set the balance) |
 | `dates` | what's coming up: `name`, `date` (next time), `note`, `about` (roughly), and for money `amount`, `income` (true for money in), `debt` (a debt's id), `repeat` (`weeks`, `twice`, `month` or empty), `day` (day of the month), `left` (still due after a part payment), `auto` (logs itself) |
-| `money` | the log: `date`, `kind` (`in`, `out` or `debt`), `amount`, `note`, `debt` and `name` for a debt payment. A debt payment also has to lower that debt's `owed` |
-| `spending` | a row per month, id like `2026-12`: `items`, a list of `[day, amount, text, how, account, category, from]`. `category` is only there when you picked one for that line, and `from` is `p` for a line out of a PDF. The row `rules` holds what you picked for a whole place: place name in capitals to category. The row `statements` says which PDF statements are in |
+| `money` | the log: `date`, `kind` (`in`, `out` or `debt`), `amount`, `note`, `debt` and `name` for a debt payment. A debt payment also has to lower that debt's `owed`. `borrowed` is true for money in that raised it |
+| `spending` | a row per month, id like `2026-12`: `items`, a list of `[day, amount, text, how, account, category, from]`. `category` is only there when you picked one for that line, and `from` is `p` for a line out of a PDF. The row `rules` holds what you picked for a whole place, by its name in capitals: a category, `debt:` and a debt's id, or `=` and another name for the same person. The row `statements` says which PDF statements are in (`loaded`), which account they belong to (`accounts`) and what you call it (`names`) |
 | `activities` | daily tasks: `name`, `order`, `plan` (a list of `from` and `days`, 0 is Sunday). Add to `plan` to change the days, so old scores stay |
 | `days` | one row per day, id is the date: `date`, `done` (task id to true or false) |
 
@@ -89,7 +100,7 @@ On GitHub's free plan the repo has to be public for this to work.
 
 ## After changing a CSS, JS or image file
 
-Browsers keep old copies for a while. Raise the `?v=14` number wherever it appears in `index.html`,
+Browsers keep old copies for a while. Raise the `?v=15` number wherever it appears in `index.html`,
 `css/style.css`, `js/store.js` and `js/statement.js`, so everyone gets the new version at once.
 
 ## Adding a screen

@@ -1,5 +1,5 @@
 // What every screen shares: the saved lists, today, and the day being looked at.
-let store, tasks, days, entries, debts, coming;
+let store, tasks, days, entries, debts = [], coming;
 let today = now(), shown = today;
 
 // Daily tasks: 1 when done, 0 when not.

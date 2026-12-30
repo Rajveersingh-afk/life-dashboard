@@ -5,7 +5,7 @@
 // A statement that doesn't add up is never loaded. The PDF stays in your browser: only its lines are saved.
 let reader = null; // the PDF library is big, so it's only fetched for the first PDF
 const openReader = () => reader ||= import('../lib/pdf.js').then(lib => {
-  lib.GlobalWorkerOptions.workerSrc = new URL('lib/pdf.worker.js?v=14', document.baseURI).href;
+  lib.GlobalWorkerOptions.workerSrc = new URL('lib/pdf.worker.js?v=15', document.baseURI).href;
   return { lib, worker: new lib.PDFWorker() };
 }).catch(e => { reader = null; throw e; });
 
@@ -48,7 +48,7 @@ const afterWords = (lines, words) => { for (const l of lines) { const m = new Re
 
 const CARD_PERIOD = /STATEMENT FROM ([A-Z]{3,9})\.? (\d{1,2})(?:, ?(\d{4}))? TO ([A-Z]{3,9})\.? (\d{1,2}), ?(\d{4})/;
 
-// One PDF can hold several statements. Gives a list of {account, from, to, opening, closing, lines, off},
+// One PDF can hold several statements. Gives a list of {account, last, from, to, opening, closing, lines, off},
 // where off is by how many cents it doesn't add up, and usd is true for a US dollar account. Empty when there's no RBC statement in it.
 function readStatements(pages) {
   const parts = [];
@@ -64,11 +64,11 @@ function readStatements(pages) {
 // ---- chequing and savings ----
 // "Visa Debit purchase - 3092 SOME SHOP" is a kind and a name
 const KIND = new RegExp('^((?:(?:contactless |mobile )?interac (?:flash )?(?:purchase|refund|correction)|visa debit [a-z]+|online banking (?:payment|transfer)|online transfer (?:sent|received)|www (?:payment|transfer|pmt|tfr)' +
-  '|e-?transfer(?: - autodeposit| - request fulfilled| sent| received| from| cancel\\w*| reclaim\\w*)?|payroll deposit|direct deposit|(?:misc|bill|loan|auto|insurance|mortgage|telephone bill|utility bill|prov/local gvt|federal|business) payment' +
-  '|insurance|investment|rent ?/ ?leases?)(?: ?- ?[A-Z]{0,2}\\d{3,})?)\\s+(\\S.*)$', 'i');
+  '|e-?transfer(?: - autodeposit| -? ?request fulfilled| sent| received| from| cancel\\w*| reclaim\\w*)?|payroll deposit|direct deposit|(?:misc|bill|loan|auto|insurance|mortgage|telephone bill|utility bill|prov/local gvt|federal|business) payment' +
+  '|insurance|investment|business pad|personal pad|rent ?/ ?leases?)(?: ?- ?[A-Z]{0,2}\\d{3,})?)\\s+(\\S.*)$', 'i');
 function twoParts(said) {
   const all = said.join(' ').replace(/\s+/g, ' ').trim(), m = KIND.exec(all);
-  return m ? [m[1], m[2]] : said.length > 1 && HOW.test(said[0]) ? [said[0], said.slice(1).join(' ')] : ['', all];
+  return m && !/^- ?[A-Z]{0,2}\d+$|^ref\b/i.test(m[2]) ? [m[1], m[2]] : !m && said.length > 1 && HOW.test(said[0]) ? [said[0], said.slice(1).join(' ')] : ['', all];
 }
 
 function readAccount(pages) {
@@ -113,10 +113,11 @@ function readAccount(pages) {
       if (sums[2] != null && sums[2] !== balance) dayOff = true;
     }
   }
+  const last = lastFour(all.map(l => /account number:\s*([\d*x -]{4,})/i.exec(l.text)?.[1]).find(Boolean));
   if (!headed && opening !== closing) return null;
   const said1 = afterWords(all, 'total deposits into your account'), said2 = afterWords(all, 'total withdrawals from your account');
   const off = closing - balance || (said1 != null && Math.abs(said1) - into) || (said2 != null && Math.abs(said2) - out) || (dayOff ? 1 : 0);
-  return finish(account, from, to, opening, closing, rows, off);
+  return finish(account, last, from, to, opening, closing, rows, off);
 }
 
 // ---- Visa and Mastercard ----
@@ -160,8 +161,9 @@ function readCard(pages) {
     const said = name => centsOf(all.map(l => new RegExp(`(?:^| )${name} (-?\\$(?:\\d[\\d,]*)?\\.\\d\\d)`).exec(l.text)?.[1]).find(Boolean) || ''), box = [['Interest', said('Interest')], ['Fees', said('Fees')]].filter(([, n]) => n > 0);
     if (box.length && box.reduce((n, [, x]) => n + x, 0) === off) { for (const [name, n] of box) rows.push([to, -n / 100, name === 'Fees' ? 'Annual fee' : 'Purchase interest', '', account]); off = 0; }
   }
-  return finish(account, from, to, opening, closing, rows, off);
+  return finish(account, lastFour(all.map(l => /\d{4} ?\d{0,2}\*+ ?\*+ ?(\d{4})/.exec(l.text)?.[1]).find(Boolean)), from, to, opening, closing, rows, off);
 }
 
-const finish = (account, from, to, opening, closing, rows, off) => ({ account, from, to, opening, closing, off: Math.abs(off || 0),
+const lastFour = text => (text || '').replace(/\D/g, '').slice(-4);
+const finish = (account, last, from, to, opening, closing, rows, off) => ({ account, last, from, to, opening, closing, off: Math.abs(off || 0),
   lines: rows.map(([date, amount, text, how, name]) => ({ month: date.slice(0, 7), item: [date.slice(8), amount, text, how, name, null, 'p'] })) });
