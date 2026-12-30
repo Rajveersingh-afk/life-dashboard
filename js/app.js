@@ -38,7 +38,7 @@ addEventListener('hashchange', () => {
 // The + button: anything, from anywhere
 function openAdd() {
   if (!loaded()) return;
-  const late = view === 'money' && payDay, date = late || today;
+  const late = view === 'money' ? payDay : view === 'today' && shown > today && shown, date = late || today; // the day you're looking at
   const tile = (name, text, go) => el('button', { type: 'button', class: 'add', onclick: go }, icon(name), el('span', {}, text));
   openForm({ title: 'Add', body: [el('div', { class: 'adds' },
     tile('in', 'Money in', () => editMoney(store, debts, null, 'in', date <= today ? date : today)),
@@ -47,7 +47,7 @@ function openAdd() {
     tile('borrow', 'Borrow', () => editMoney(store, debts, null, 'borrow', date <= today ? date : today)),
     tile('calendar', 'Coming up', () => editUpcoming(store, debts, null, date >= today ? date : today)),
     tile('file', 'Bank files', () => { closeForm(); $('bank-file').click(); }),
-    tile('list', 'Catch up', () => editOnce()),
+    tile('list', 'Catch up', () => editOnce(null, date > today ? date : null)),
     tile('today', 'Daily task', () => editTask()),
     tile('card', 'New debt', () => editDebt()))] });
 }
@@ -74,10 +74,10 @@ addEventListener('keydown', e => {
   else if (k === 'd') location.hash = 'debts';
   else if (k === 'n' || k === '+') openAdd();
   else if (k === 'a') openAttack();
-  else if (k === 'c') { shown = today; if (view === 'today') { draw(); $('catch-new').focus(); } else { location.hash = 'today'; setTimeout(() => $('catch-new').focus(), 300); } }
+  else if (k === 'c') { if (shown < today) shown = today; if (view === 'today') { draw(); $('catch-new').focus(); } else { location.hash = 'today'; setTimeout(() => $('catch-new').focus(), 300); } }
   else if (k === 'arrowleft' && BACK[view]) $(BACK[view]).click();
   else if (k === 'arrowright' && NEXT[view]) $(NEXT[view]).click();
-  else if (view === 'today' && n >= 1 && scoreOn(shown).planned[n - 1]) toggle(scoreOn(shown).planned[n - 1], shown);
+  else if (view === 'today' && shown <= today && n >= 1 && scoreOn(shown).planned[n - 1]) toggle(scoreOn(shown).planned[n - 1], shown);
   else return;
   e.preventDefault();
 });
@@ -85,7 +85,7 @@ addEventListener('keydown', e => {
 $('quick').onclick = openAdd;
 $('more').onclick = $('more-top').onclick = openMore;
 $('day-back').onclick = () => { if (loaded()) { shown = shift(shown, -1); draw(); } };
-$('day-next').onclick = () => { if (loaded() && shown < today) { shown = shift(shown, 1); draw(); } };
+$('day-next').onclick = () => { if (loaded()) { shown = shift(shown, 1); draw(); } };
 $('day-now').onclick = () => { shown = today; draw(); };
 $('edit-tasks').onclick = () => { editing = !editing; draw(); };
 $('month-back').onclick = () => { if (loaded()) { month = moveMonth(month, -1); payDay = null; draw(); } };
@@ -103,7 +103,7 @@ new ResizeObserver(([e]) => { const w = e.contentRect.width; if (w && w !== wide
 show();
 start((place, failed) => {
   store = place;
-  const reopen = k => k.kind === 'task' ? editTask(k.id) : k.kind === 'once' ? editOnce(k.id) : k.kind === 'debt' ? editDebt(k.id, k.group)
+  const reopen = k => k.kind === 'task' ? editTask(k.id) : k.kind === 'once' ? editOnce(k.id, k.day) : k.kind === 'debt' ? editDebt(k.id, k.group)
     : k.kind === 'due' ? editUpcoming(store, debts, coming.find(d => d.id === k.id), k.date) : k.kind === 'money' && editMoney(store, debts, entries.find(e => e.id === k.id));
   let first = true;
   const got = set => rows => { set(rows); if (!loaded()) return; document.body.classList.remove('waiting'); draw(); if (first) { first = false; resumeSprint(); putBack(reopen); } };

@@ -70,7 +70,7 @@ function cheer(was, full) {
 function editTask(id) {
   const t = id && tasks.find(x => x.id === id);
   if (id && !t) return;
-  const plan = t ? latest(t) : { days: EVERY_DAY };
+  const plan = t ? latest(t) : { days: EVERY_DAY }, start = t ? (plan.from > today ? plan.from : today) : view === 'today' && shown > today ? shown : today;
   const tickDays = list => WEEK.forEach(([n]) => { $('task-day-' + n).checked = list.includes(n); });
   const preset = (name, list) => el('button', { type: 'button', class: 'link', onclick: () => tickDays(list) }, name);
   const mates = active(), at = mates.indexOf(t);
@@ -83,7 +83,7 @@ function editTask(id) {
         el('div', { class: 'chips week' }, ...WEEK.map(([n, name]) => el('label', { class: 'chip' },
           el('input', { type: 'checkbox', id: 'task-day-' + n, checked: plan.days.includes(n) }), el('span', {}, name)))),
         el('div', { class: 'presets' }, preset('Every day', EVERY_DAY), preset('Weekdays', [1, 2, 3, 4, 5]), preset('Weekends', [0, 6]))),
-      t && el('p', { class: 'hint' }, 'New days count from today. Past scores stay as they are.')
+      start > today ? el('p', { class: 'hint' }, `Starts ${say(start, { weekday: 'long', month: 'long', day: 'numeric' })}.`) : t && el('p', { class: 'hint' }, 'New days count from today. Past scores stay as they are.')
     ],
     extra: t && [
       at > 0 && el('button', { type: 'button', onclick: () => moveUp(t, mates[at - 1]) }, 'Move up'),
@@ -92,9 +92,9 @@ function editTask(id) {
       const name = $('task-name').value.trim(), list = WEEK.map(([n]) => n).filter(n => $('task-day-' + n).checked).sort();
       if (!name) return 'Give it a name.';
       if (!list.length) return 'Pick at least one day.';
-      if (!t) { await store.set('activities', 't' + Date.now(), { name, order: Date.now(), plan: [{ from: today, days: list }] }); return; }
+      if (!t) { await store.set('activities', 't' + Date.now(), { name, order: Date.now(), plan: [{ from: start, days: list }] }); return; }
       const same = String(list) === String([...plan.days].sort());
-      await store.merge('activities', t.id, same ? { name } : { name, plan: [...t.plan.filter(p => p.from < today), { from: today, days: list }] });
+      await store.merge('activities', t.id, same ? { name } : { name, plan: [...t.plan.filter(p => p.from < start), { from: start, days: list }] });
     }
   });
 }

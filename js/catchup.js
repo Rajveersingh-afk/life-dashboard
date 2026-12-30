@@ -6,7 +6,8 @@
 //   won    the day it was done, or null     amount  for a payment: ticking it logs it, on its debt if it has one
 let once = [], wins = {}; // all of them, and how many were done on each day
 
-const openOnce = () => once.filter(t => !t.won).sort((a, b) => (a.day || '9999').localeCompare(b.day || '9999') || b.order - a.order);
+// Due within three days comes first, then what has no day, then what's further ahead
+const openOnce = () => { const soon = shift(today, 3), rank = t => !t.day ? 1 : t.day <= soon ? 0 : 2; return once.filter(t => !t.won).sort((a, b) => rank(a) - rank(b) || (a.day || '').localeCompare(b.day || '') || b.order - a.order); };
 // The ones with an amount and a day are bills like any other, so the money screens show them too
 const dueOnce = () => once.filter(t => !t.won && t.amount > 0 && t.day).map(t => ({ id: t.id, once: true, name: t.name, date: t.day, amount: t.amount, debt: t.debt || null }));
 
@@ -28,27 +29,35 @@ const debtIn = name => /^(re)?pay\b/i.test(name) && debts.find(d => d.owed > 0 &
 const addOnce = item => store.set('activities', 'o' + Date.now(), { once: true, from: today, order: Date.now(), won: null, day: null, amount: null, debt: null, ...item });
 $('catch-add').onsubmit = async e => {
   e.preventDefault();
-  const box = $('catch-new'), text = box.value, item = readQuick(text);
+  const box = $('catch-new'), text = box.value, item = readQuick(text), page = { m: 'money', s: 'spending', d: 'debts' }[text.trim().toLowerCase()];
+  if (page) { box.value = ''; location.hash = page; return; } // one of the page keys, typed in here by mistake
   if (!loaded() || !item.name) return;
+  const day = item.day || (shown > today ? shown : null), here = shown; // on a day ahead, it's for that day
   box.value = '';
-  try { await addOnce({ ...item, debt: (item.amount && debtIn(item.name)?.id) || null }); } catch { box.value = text; toast(NOT_SAVED); }
+  try { await addOnce({ ...item, day, debt: (item.amount && debtIn(item.name)?.id) || null }); if (day && day !== here) toast(`Added for ${dayName(day)}.`); } catch { box.value = text; toast(NOT_SAVED); }
 };
 
 const whenOnce = date => date === today ? 'today' : date < today ? 'since ' + say(date, { month: 'short', day: 'numeric' }) : between(today, date) < 7 ? say(date, { weekday: 'long' }) : say(date, { month: 'short', day: 'numeric' });
+const dayName = date => say(date, { weekday: 'short', month: 'short', day: 'numeric' });
 const inFull = n => Number.isInteger(n) ? money(n) : exact(n);
 
-// The column. Today it has what's open, with what you got done under it. Another day has what was done then.
+// The column. Today it has what's open, with what you got done under it. A day ahead has what's planned for it, bills
+// and other dates too. A past day has what was done then.
 function drawCatch() {
-  const now = shown === today, done = once.filter(t => t.won === shown).sort((a, b) => b.order - a.order), open = now ? openOnce() : [];
-  $('catch-add').hidden = !now;
-  fill($('catch-tally'), done.length ? el('b', {}, '+' + done.length) : now && 'each one is a point', done.length > 0 && (now ? ' today' : ' that day'));
+  const now = shown === today, later = shown > today, done = once.filter(t => later ? t.won && t.day === shown : t.won === shown).sort((a, b) => b.order - a.order);
+  const open = now ? openOnce() : later ? once.filter(t => !t.won && t.day === shown).sort((a, b) => a.order - b.order) : [], due = later ? timesDue(coming.filter(d => !d.once), shown, shown) : [];
+  $('catch-name').textContent = later ? 'Planned' : 'Catch up';
+  $('catch-add').hidden = shown < today; $('catch-new').placeholder = later ? 'Add for ' + dayName(shown) : 'Call, pay, send, fix';
+  if (later) fill($('catch-tally'), open.length + due.length > 0 && String(open.length + due.length));
+  else fill($('catch-tally'), done.length ? el('b', {}, '+' + done.length) : now && 'each one is a point', done.length > 0 && (now ? ' today' : ' that day'));
   fill($('catch-list'), [...open, ...done].map(t => {
-    const debt = t.amount > 0 && debtOf(t.debt), on = !!t.won, about = on ? '' : [t.day && whenOnce(t.day), debt && 'pays ' + debt.name].filter(Boolean).join(', ');
+    const debt = t.amount > 0 && debtOf(t.debt), on = !!t.won, about = on ? '' : [t.day && !later && whenOnce(t.day), debt && 'pays ' + debt.name].filter(Boolean).join(', ');
     return el('div', { class: 'do' + (on ? ' on' : '') },
       el('button', { type: 'button', class: 'tick', id: 'do-' + t.id, 'aria-pressed': String(on), 'aria-label': t.name, onclick: () => tickOnce(t) }, icon(on ? 'check' : 'box')),
       el('button', { type: 'button', class: 'what', title: 'Change it', onclick: () => editOnce(t.id) }, el('span', {}, t.name), about && el('small', { class: t.day && t.day <= today && 'soon' }, about)),
       t.amount > 0 && el('b', {}, inFull(t.amount)));
-  }), !now && !done.length && el('p', { class: 'empty' }, 'Nothing here.'));
+  }), due.map(x => el('button', { type: 'button', class: 'do bill', onclick: () => openComing(x.d) }, el('span', { class: 'key ' + kindOf(x.d) }, x.d.name), isMoney(x.d) && el('b', {}, money(x.amount)))),
+  shown < today && !done.length && el('p', { class: 'empty' }, 'Nothing here.'));
 }
 
 async function tickOnce(t) {
@@ -78,7 +87,7 @@ function shoot(from) {
 }
 
 // The form, for a new one or to change one. Only the name is needed.
-function editOnce(id) {
+function editOnce(id, day) {
   const t = id && once.find(x => x.id === id);
   if (id && !t) return;
   const sum = field('once-amount', 'Amount ($)', { inputmode: 'decimal', value: t?.amount }, 'Only for a payment. Ticking it logs the payment.');
@@ -88,9 +97,9 @@ function editOnce(id) {
   sum.oninput = sort;
   openForm({
     title: t ? t.name : 'Catch up on',
-    keep: { kind: 'once', id },
+    keep: { kind: 'once', id, day },
     body: [t && !t.won && el('button', { type: 'button', class: 'wide main', id: 'once-done', onclick: () => { closeForm(); tickOnce(t); } }, t.amount > 0 ? `Paid ${inFull(t.amount)}` : 'Done'),
-      field('once-name', 'What', { value: t?.name, maxlength: 80 }), field('once-day', 'By', { type: 'date', value: t?.day }, 'Leave it empty if any day will do.'), ...(t?.won ? [] : [sum, which])],
+      field('once-name', 'What', { value: t?.name, maxlength: 80 }), field('once-day', 'By', { type: 'date', value: t ? t.day : day }, 'Leave it empty if any day will do.'), ...(t?.won ? [] : [sum, which])],
     extra: t && [el('button', { type: 'button', onclick: () => removeItem('activities', t) }, 'Remove')],
     save: async () => {
       const name = $('once-name').value.trim(), day = $('once-day').value || null, n = t?.won ? t.amount : amount($('once-amount').value);

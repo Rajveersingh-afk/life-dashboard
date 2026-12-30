@@ -69,7 +69,7 @@ main { max-width: 1320px; margin: 0 auto; padding: 6px 14px calc(78px + env(safe
 
 /* ---- the first screen: the lines, the wires and the core ---- */
 #view-today { position: relative; isolation: isolate; }
-#view-today::before { content: ""; position: fixed; inset: 0; z-index: -1; background: url(../img/rays.svg?v=16) calc(var(--cx, 50vw) - var(--rays) / 2) calc(var(--cy, 40vh) - var(--rays) / 2) / var(--rays) var(--rays) no-repeat; opacity: calc(.36 + .5 * var(--power, 0)); transition: opacity .8s; pointer-events: none; }
+#view-today::before { content: ""; position: fixed; inset: 0; z-index: -1; background: url(../img/rays.svg?v=17) calc(var(--cx, 50vw) - var(--rays) / 2) calc(var(--cy, 40vh) - var(--rays) / 2) / var(--rays) var(--rays) no-repeat; opacity: calc(.36 + .5 * var(--power, 0)); transition: opacity .8s; pointer-events: none; }
 #stage { position: relative; display: grid; grid-template: "lines lines" auto "stats core" auto "catch catch" auto / minmax(0, 1fr) auto; gap: 8px 12px; }
 #wires { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; }
 #wires path { fill: none; stroke: #4a0d15; stroke-width: 2; }
@@ -90,6 +90,7 @@ main { max-width: 1320px; margin: 0 auto; padding: 6px 14px calc(78px + env(safe
 .node span { flex: 1; overflow-wrap: anywhere; }
 .node .icon { width: 19px; height: 19px; color: #a3646b; }
 .node em { font-weight: 600; font-size: 15px; }
+.node:disabled { border-style: dashed; opacity: .55; }
 .node[aria-pressed=true] { border-color: var(--hot); background: linear-gradient(90deg, var(--blood), #b81226); box-shadow: 0 0 18px #d3182c80; }
 .node[aria-pressed=true] .icon { color: #fff; stroke-width: 3; }
 .scale { display: flex; height: 15px; margin-right: 150px; }
@@ -145,6 +146,7 @@ main { max-width: 1320px; margin: 0 auto; padding: 6px 14px calc(78px + env(safe
 .do .what span { display: block; overflow-wrap: anywhere; }
 .do .what .soon { color: var(--amber); }
 .do b { padding-right: 10px; font-size: 14px; }
+.do.bill { grid-template-columns: minmax(0, 1fr) auto; min-height: 42px; padding: 3px 0 3px 14px; font-weight: 400; font-size: 15px; line-height: 1.2; text-align: left; }
 .do.on { border-color: var(--hot); background: linear-gradient(270deg, var(--blood), #b81226); }
 .do.on .tick { color: #fff; }
 .do.on .tick .icon { stroke-width: 3; }
@@ -159,6 +161,8 @@ main { max-width: 1320px; margin: 0 auto; padding: 6px 14px calc(78px + env(safe
 .days .most { background: #8c0f1e; }
 .days .full { background: #e4203a; box-shadow: 0 0 6px #d3182c99; }
 .days .won { background-image: radial-gradient(#ffe3e5 0 20%, #0000 25%); } /* caught up on something that day */
+.days .plan { background-image: radial-gradient(#ff6272 0 22%, #0000 27%); box-shadow: inset 0 0 0 1px #6d1a24; } /* something to do on a day ahead */
+.days .bill { background-image: radial-gradient(#a8782f 0 16%, #0000 21%); } /* only bills that day */
 .days .now { box-shadow: inset 0 0 0 1.5px var(--text); }
 .days .here { outline: 2px solid var(--text); outline-offset: 1px; }
 .months-row { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); height: 15px; margin-top: 3px; }
@@ -203,6 +207,7 @@ main { max-width: 1320px; margin: 0 auto; padding: 6px 14px calc(78px + env(safe
 .sums p, .sums button { display: grid; align-content: start; min-width: 44px; min-height: 0; padding: 0; border: 0; color: var(--quiet); font-weight: 400; font-size: 13px; line-height: 1.35; text-align: left; }
 .sums button:disabled { opacity: 1; }
 .sums button[aria-pressed=true] { box-shadow: 0 2px var(--in); }
+@media (hover: hover) { .days i:hover { outline: 1px solid var(--light); outline-offset: 0; } }
 @media (hover: hover) { .sums button:hover:not(:disabled) b { text-decoration: underline; text-decoration-color: var(--light); text-underline-offset: 5px; } }
 .sums b { color: var(--text); font-size: 18px; }
 .sums .short b { color: var(--amber); }
@@ -380,7 +385,7 @@ mark { justify-self: start; padding: 0 7px; border: 1px solid var(--amber); back
 /* ---- attack mode ---- */
 #attack { width: 100vw; max-width: none; height: 100dvh; max-height: none; margin: 0; padding: 12px 16px calc(24px + env(safe-area-inset-bottom)); border: 0; background: #000; color: var(--text); overflow: hidden; }
 #attack[open] { display: grid; grid-template-rows: auto 1fr auto; justify-items: center; align-items: center; gap: 10px; }
-#attack::before { content: ""; position: absolute; inset: 0; z-index: -1; background: url(../img/rays.svg?v=16) 50% 50% / var(--rays) var(--rays) no-repeat; opacity: .5; }
+#attack::before { content: ""; position: absolute; inset: 0; z-index: -1; background: url(../img/rays.svg?v=17) 50% 50% / var(--rays) var(--rays) no-repeat; opacity: .5; }
 #attack.running::before { opacity: 1; }
 #attack-close { position: absolute; top: 8px; right: 8px; }
 #burn { --size: min(78vw, 56dvh, 460px); grid-area: 2 / 1; }
@@ -427,7 +432,7 @@ details .field + *, details fieldset { margin-top: 14px; }
 .locked > :not(#login) { display: none !important; }
 .locked::after { display: none; }
 #login { position: relative; isolation: isolate; display: grid; align-content: center; max-width: 380px; min-height: 100dvh; margin: 0 auto; padding: 20px; }
-#login::before { content: ""; position: fixed; inset: 0; z-index: -1; background: url(../img/rays.svg?v=16) 50% 50% / var(--rays) var(--rays) no-repeat; opacity: .6; }
+#login::before { content: ""; position: fixed; inset: 0; z-index: -1; background: url(../img/rays.svg?v=17) 50% 50% / var(--rays) var(--rays) no-repeat; opacity: .6; }
 #login h1 { font-weight: 300; font-size: 56px; text-align: center; text-shadow: 0 0 30px #d3182c; }
 #login .field { margin-top: 16px; }
 #login-problem { min-height: 24px; margin-top: 10px; color: var(--amber); font-weight: 500; }
@@ -491,6 +496,7 @@ details .field + *, details fieldset { margin-top: 14px; }
 @media (min-width: 1160px) {
   #stage { grid-template: "lines core catch" auto "stats core catch" auto / minmax(0, 1fr) auto clamp(244px, 21vw, 300px); column-gap: clamp(58px, 5.4vw, 92px); }
   #core { --size: clamp(240px, 21vw, 300px); }
+  #stage { min-height: 310px; } /* so nothing jumps when you go from day to day */
   #catch { align-self: center; margin: 0; }
   #catch-list { grid-template-columns: 1fr; max-height: 238px; overflow-y: auto; scrollbar-width: thin; }
 }

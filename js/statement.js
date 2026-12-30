@@ -5,7 +5,7 @@
 // A statement that doesn't add up is never loaded. The PDF stays in your browser: only its lines are saved.
 let reader = null; // the PDF library is big, so it's only fetched for the first PDF
 const openReader = () => reader ||= import('../lib/pdf.js').then(lib => {
-  lib.GlobalWorkerOptions.workerSrc = new URL('lib/pdf.worker.js?v=16', document.baseURI).href;
+  lib.GlobalWorkerOptions.workerSrc = new URL('lib/pdf.worker.js?v=17', document.baseURI).href;
   return { lib, worker: new lib.PDFWorker() };
 }).catch(e => { reader = null; throw e; });
 

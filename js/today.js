@@ -2,6 +2,7 @@
 // Each task is a power line: one segment per day, lit when it was done and thicker the
 // longer the run. The lines meet today's switches and feed the core. Under it: what the next pays must cover.
 let editing = false; // the pencil is on: tapping a switch edits the task
+const FAR = 400; // how many days ahead you can go
 
 const polar = (r, a) => [100 + r * Math.cos(a * Math.PI / 180), 100 + r * Math.sin(a * Math.PI / 180)].map(n => n.toFixed(2));
 const arc = (r, from, to) => {
@@ -27,7 +28,7 @@ function coreArt(lit, count, left, extra) {
 function drawToday() {
   const s = scoreOn(shown), r = record(), now = shown === today;
   $('day-name').textContent = say(shown, { weekday: 'short', month: 'short', day: 'numeric' });
-  $('day-next').disabled = now; $('day-now').hidden = now;
+  $('day-next').disabled = shown >= shift(today, FAR); $('day-now').hidden = now;
   $('streak').textContent = r.streak; $('best').textContent = r.best; $('points').textContent = r.points.toLocaleString('en-CA'); $('points-word').textContent = r.points === 1 ? 'point' : 'points';
   let got = 0, of = 0;
   for (let i = 0, d = monday(today); i < 7; i++, d = shift(d, 1)) { const x = scoreOn(d); got += x.got; of += x.of; }
@@ -48,9 +49,10 @@ function drawToday() {
 }
 
 function drawCore(s = scoreOn(shown), now = shown === today) {
+  const off = shown > today ? between(today, shown) : 0; // a day ahead: how far away it is
   fill($('core'), coreArt(s.got, s.of, now ? minutesLeft() / 1440 : 0, s.extra),
-    el('b', {}, `${s.got}/${s.of}`, s.extra > 0 && el('i', {}, '+' + s.extra)), el('small', {}, now ? hours(minutesLeft()) + ' left' : say(shown, { weekday: 'long' })), icon('play'));
-  $('core').setAttribute('aria-label', `Attack mode. ${s.got} of ${s.of} done` + (s.extra ? `, and ${s.extra} caught up` : '') + (now ? `, ${hours(minutesLeft())} left today` : ''));
+    off ? el('b', {}, String(off)) : el('b', {}, `${s.got}/${s.of}`, s.extra > 0 && el('i', {}, '+' + s.extra)), el('small', {}, off ? (off === 1 ? 'day away' : 'days away') : now ? hours(minutesLeft()) + ' left' : say(shown, { weekday: 'long' })), icon('play'));
+  $('core').setAttribute('aria-label', off ? `Attack mode. ${plural(off, 'day')} away` : `Attack mode. ${s.got} of ${s.of} done` + (s.extra ? `, and ${s.extra} caught up` : '') + (now ? `, ${hours(minutesLeft())} left today` : ''));
 }
 
 function drawLines(planned) {
@@ -77,7 +79,7 @@ function drawLines(planned) {
         const r = e.currentTarget.getBoundingClientRect(), date = dates[Math.min(count - 1, Math.max(0, Math.floor((e.clientX - r.left) / r.width * count)))];
         shown = shown === date ? today : date; draw();
       } }, ...cells),
-      el('button', { type: 'button', class: 'node', id: 'tick-' + t.id, title: editing ? 'Edit' : `Press ${k + 1}`, 'aria-pressed': String(on), 'aria-label': editing ? 'Edit ' + t.name : t.name,
+      el('button', { type: 'button', class: 'node', id: 'tick-' + t.id, disabled: shown > today && !editing, title: editing ? 'Edit' : shown > today ? 'Not yet' : `Press ${k + 1}`, 'aria-pressed': String(on), 'aria-label': editing ? 'Edit ' + t.name : t.name,
         onclick: () => editing ? editTask(t.id) : toggle(t, shown) },
       icon(editing ? 'edit' : on ? 'check' : 'box'), el('span', {}, t.name), n > 1 && el('em', { title: `${n} in a row` }, String(n))));
   }), (editing || !planned.length) && el('button', { type: 'button', class: 'more-tasks', onclick: () => editTask() }, icon('plus'), ' Task'),
@@ -118,17 +120,22 @@ function catchWire(box, c, cx, cy) {
 
 // A square a day, weeks side by side: half a year on a phone, the whole year on a PC.
 function drawYear() {
-  const box = $('year'), weeks = box.clientWidth > 700 ? 53 : 26, start = monday(firstDay() || today), late = shift(monday(today), -7 * (weeks - 5));
+  const box = $('year'), weeks = box.clientWidth > 700 ? 53 : 26, start = monday([firstDay() || today, today].sort()[0]), late = shift(monday(today), -7 * (weeks - 5));
   let from = start > late ? start : late; // starts where you did, then moves along once there's no room ahead
   if (shown < from) from = shift(monday(shown), -14);
+  if (shown >= shift(from, weeks * 7)) from = shift(monday(shown), -7 * (weeks - 3));
   const dates = Array.from({ length: weeks * 7 }, (_, i) => shift(from, i)), done = dates.filter(d => d <= today).map(scoreOn);
+  // What's planned: a bright dot for something to do, an amber one when it's only bills
+  const ahead = {}, bills = {}, put = (date, name, bill) => { (ahead[date] ||= []).push(name); bills[date] = bill && bills[date] !== false; };
+  for (const x of timesDue(coming.filter(d => !d.once), shift(today, 1), dates.at(-1))) if (!x.d.income) put(x.date, x.d.name + (isMoney(x.d) ? ' ' + money(x.amount) : ''), isMoney(x.d));
+  for (const t of once) if (!t.won && t.day > today) put(t.day, t.name, false);
   const grid = el('div', { class: 'days', role: 'img', 'aria-label': `Full days: ${done.filter(s => s.full).length} of the last ${done.filter(s => s.of).length}`, onclick: e => {
     const r = e.currentTarget.getBoundingClientRect(), at = (n, x, size) => Math.min(n - 1, Math.max(0, Math.floor(x / size * n)));
     const date = dates[at(weeks, e.clientX - r.left, r.width) * 7 + at(7, e.clientY - r.top, r.height)];
-    if (date <= today) { shown = date; draw(); }
-  } }, ...dates.map(date => {
+    if (date <= shift(today, FAR)) { shown = date; draw(); }
+  }, onmouseover: e => { const i = [...grid.children].indexOf(e.target); if (i >= 0) e.target.title = [say(dates[i], { weekday: 'short', month: 'short', day: 'numeric' }), ...(ahead[dates[i]] || [])].join('\n'); } }, ...dates.map(date => {
     const s = date <= today && scoreOn(date);
-    return el('i', { class: (s.extra ? 'won ' : '') + (!s ? 'later' : !s.of ? 'skip' : s.full ? 'full' : s.got > s.of / 2 ? 'most' : s.got ? 'some' : 'none') + (date === today ? ' now' : '') + (date === shown && shown !== today ? ' here' : '') });
+    return el('i', { class: (s.extra ? 'won ' : '') + (ahead[date] ? (bills[date] ? 'bill ' : 'plan ') : '') + (!s ? 'later' : !s.of ? 'skip' : s.full ? 'full' : s.got > s.of / 2 ? 'most' : s.got ? 'some' : 'none') + (date === today ? ' now' : '') + (date === shown && shown !== today ? ' here' : '') });
   }));
   // A month's name goes under the week it starts in
   const names = Array.from({ length: weeks }, (_, w) => { const d = dates.slice(w * 7, w * 7 + 7).find(x => x.endsWith('-01')); return el('small', {}, d && w < weeks - 1 ? say(d, { month: 'short' }) : ''); });
